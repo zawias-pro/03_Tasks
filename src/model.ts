@@ -10,6 +10,7 @@ export type LocalTask = {
   status: TaskStatus
   resolution: TaskResolution
   inbox: boolean
+  in_today: boolean
   priority: TaskPriority
   tags: string[]
   available_from: string

@@ -10,7 +10,7 @@ import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 
-type View = 'inbox' | 'all' | 'deleted'
+type View = 'inbox' | 'today' | 'available' | 'terms' | 'all' | 'deleted'
 
 const statusLabel = (status: TaskStatus) => {
   if (status === 'done') return 'Zrobione'
@@ -38,6 +38,7 @@ const App = () => {
   const [view, setView] = useState<View>('inbox')
   const [selectedId, setSelectedId] = useState('')
   const [error, setError] = useState('')
+  const [today] = useState(() => new Date().toISOString().slice(0, 10))
 
   const tasks = useLiveQuery(async () => {
     if (!workspaceId) return []
@@ -131,16 +132,27 @@ const App = () => {
   if (!userId) return <LoginForm onAuthenticated={handleAuthenticated} />
 
   const inboxCount = tasks.filter((task) => task.inbox && !task.deleted_at).length
+  const todayCount = tasks.filter((task) => task.in_today && !task.deleted_at).length
+  const availableCount = tasks.filter(
+    (task) => !task.deleted_at && task.status !== 'done' && task.available_from && task.available_from.slice(0, 10) <= today,
+  ).length
+  const termsCount = tasks.filter((task) => !task.deleted_at && task.status !== 'done' && task.due_at).length
   const allCount = tasks.filter((task) => !task.deleted_at).length
   const deletedCount = tasks.filter((task) => Boolean(task.deleted_at)).length
   const visibleTasks = tasks.filter((task) => {
     if (view === 'deleted') return Boolean(task.deleted_at)
     if (task.deleted_at) return false
     if (view === 'inbox') return task.inbox
+    if (view === 'today') return task.in_today
+    if (view === 'available') return task.status !== 'done' && Boolean(task.available_from) && task.available_from.slice(0, 10) <= today
+    if (view === 'terms') return task.status !== 'done' && Boolean(task.due_at)
     return true
   })
   const tabs: Array<{ id: View; label: string; count: number }> = [
     { id: 'inbox', label: 'Inbox', count: inboxCount },
+    { id: 'today', label: 'Today', count: todayCount },
+    { id: 'available', label: 'Dostępne', count: availableCount },
+    { id: 'terms', label: 'Terminy', count: termsCount },
     { id: 'all', label: 'Wszystkie', count: allCount },
     { id: 'deleted', label: 'Usunięte', count: deletedCount },
   ]
@@ -185,7 +197,7 @@ const App = () => {
           </button>
         </form>
 
-        <div className="mb-4 flex gap-2">
+        <div className="mb-4 flex flex-wrap gap-2">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -221,6 +233,8 @@ const App = () => {
                   {statusLabel(task.status)}
                   {task.priority === 'high' ? ' · wysoki priorytet' : ''}
                   {task.description ? ' · ma opis' : ''}
+                  {task.due_at ? ` · termin ${task.due_at.slice(0, 10)}` : ''}
+                  {task.available_from ? ` · dostępne od ${task.available_from.slice(0, 10)}` : ''}
                 </span>
               </button>
             </li>

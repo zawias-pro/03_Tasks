@@ -23,6 +23,7 @@ const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
   const [resolution, setResolution] = useState<TaskResolution>(task.resolution)
   const [priority, setPriority] = useState<TaskPriority>(task.priority)
   const [inbox, setInbox] = useState(task.inbox)
+  const [inToday, setInToday] = useState(task.in_today)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const isDeleted = Boolean(task.deleted_at)
@@ -46,6 +47,7 @@ const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
         resolution: status === 'done' ? resolution : '',
         priority,
         inbox,
+        in_today: inToday,
       })
       onClose()
     } catch (caught) {
@@ -170,15 +172,26 @@ const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
                 </select>
               </label>
             ) : null}
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={!inbox}
-                onChange={(event) => setInbox(!event.target.checked)}
-                className="size-4 accent-blue-600"
-              />
-              To już nie Inbox
-            </label>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={!inbox}
+                  onChange={(event) => setInbox(!event.target.checked)}
+                  className="size-4 accent-blue-600"
+                />
+                To już nie Inbox
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={inToday}
+                  onChange={(event) => setInToday(event.target.checked)}
+                  className="size-4 accent-blue-600"
+                />
+                Dodaj do Today
+              </label>
+            </div>
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
             <div className="flex flex-wrap gap-2">
               <button

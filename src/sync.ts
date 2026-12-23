@@ -36,6 +36,7 @@ const normalizeRemote = (record: RecordModel): LocalTask => {
     status: normalizeStatus(raw.status),
     resolution: normalizeResolution(raw.resolution),
     inbox: raw.inbox === true,
+    in_today: raw.in_today === true,
     priority: normalizePriority(raw.priority),
     tags: list(raw.tags),
     available_from: str(raw.available_from),
@@ -59,6 +60,7 @@ const editFields = (task: LocalTask) => ({
   status: task.status,
   resolution: task.resolution,
   inbox: task.inbox,
+  in_today: task.in_today,
   priority: task.priority,
   deleted_at: task.deleted_at,
 })

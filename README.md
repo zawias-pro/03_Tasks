@@ -4,7 +4,7 @@ PWA for fast task capture, an explicit Inbox, relations, cadences, follow-ups, r
 
 ## Status
 
-Steps 1 and 2 are implemented: schema/audit/soft delete and the local-first PWA shell with fast capture and Inbox management.
+Steps 1 and 2 are implemented, plus the cadence backend and manual Today/Available/Terms views from step 3.
 
 ### Step 1: backend
 
@@ -19,7 +19,15 @@ Steps 1 and 2 are implemented: schema/audit/soft delete and the local-first PWA 
 - Capture accepts only a title and writes immediately to IndexedDB (Dexie), even with no network or VPN.
 - Inbox, all active tasks and soft-deleted tasks are views over the local store. Editing, status, resolution, priority, Inbox flag, hide and restore all queue an outbox mutation first.
 - The outbox coalesces pending changes per task and drains sequentially to PocketBase, sending explicit client-generated ids so offline creations are idempotent.
-- The app logs in with a PocketBase user, reuses the user's workspace or creates `Osobisty`, pulls tasks when online, and shows pending sync count/status. Reminders, tags/relations UI, recurrence creation and push worker are next.
+- The app logs in with a PocketBase user, reuses the user's workspace or creates `Osobisty`, pulls tasks when online, and shows pending sync count/status.
+
+### Step 3: cadence and views (partial)
+
+- Tasks have a manual `in_today` flag. `Today` only shows tasks explicitly added there; cadence and due tasks never enter Today automatically.
+- Completing a task with `recurrence_kind` other than `none` and `resolution=completed` creates a new task linked by `follows`, copies tags/priority/reminder settings, sets `inbox=false` and computes `available_from` for `after_completion`, `weekdays`, `day_of_month` and `yearly`.
+- Views: `Inbox`, `Today`, `Dostępne` (available_from reached), `Terminy` (due_at set), `Wszystkie`, `Usunięte`.
+
+Still to do in step 3: tags and relations UI, creating the next task from a closed task, recurrence editor and full offline mutations for those entities. Steps 4 and 5 (push worker, bot token exchange/MCP) are not started.
 
 ## Development
 

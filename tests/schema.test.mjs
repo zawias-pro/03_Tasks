@@ -252,6 +252,72 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
     assert.equal(comment.body.author_kind, 'user')
     assert.equal(comment.body.author_id, user.id)
     assert.equal(comment.body.author_name, 'owner@example.com')
+
+    const createCadence = async (title, fields) => {
+      const created = await api(
+        '/api/collections/tasks/records',
+        { method: 'POST', body: JSON.stringify({ workspace: workspace.id, title, ...fields }) },
+        token,
+      )
+      assert.equal(created.status, 200, JSON.stringify(created.body))
+      const completed = await api(
+        `/api/collections/tasks/records/${created.body.id}`,
+        { method: 'PATCH', body: JSON.stringify({ status: 'done', resolution: 'completed' }) },
+        token,
+      )
+      assert.equal(completed.status, 200, JSON.stringify(completed.body))
+      const tasksList = await api(
+        `/api/collections/tasks/records?perPage=200&filter=${encodeURIComponent(`workspace = "${workspace.id}" && title = "${title}"`)}`,
+        {},
+        token,
+      )
+      assert.equal(tasksList.status, 200)
+      const next = tasksList.body.items.find((item) => item.id !== created.body.id)
+      assert.ok(next, `missing next cadence task for ${title}`)
+      const relations = await api(
+        `/api/collections/task_relations/records?filter=${encodeURIComponent(`to_task = "${created.body.id}" && kind = "follows"`)}`,
+        {},
+        token,
+      )
+      assert.equal(relations.status, 200)
+      assert.equal(relations.body.items.length, 1)
+      assert.equal(relations.body.items[0].from_task, next.id)
+      return next
+    }
+
+    const afterCompletion = await createCadence('Wyczyść zmywarkę', {
+      recurrence_kind: 'after_completion',
+      recurrence_interval: 7,
+    })
+    assert.equal(afterCompletion.inbox, false)
+    assert.equal(afterCompletion.status, 'open')
+    assert.match(afterCompletion.available_from, /^\d{4}-\d{2}-\d{2}/)
+    assert.equal(String(afterCompletion.available_from).slice(0, 10), (() => {
+      const date = new Date()
+      date.setUTCDate(date.getUTCDate() + 7)
+      return date.toISOString().slice(0, 10)
+    })())
+
+    const weekday = await createCadence('Leki poranne', {
+      recurrence_kind: 'weekdays',
+      recurrence_weekdays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+      reminder_at: '2026-12-23 09:00:00.000Z',
+      reminder_repeat_minutes: 15,
+    })
+    assert.match(String(weekday.reminder_at), /09:00:00\.000Z$/)
+    assert.equal(weekday.reminder_repeat_minutes, 15)
+
+    const monthly = await createCadence('Zsynchronizuj MyFund', {
+      recurrence_kind: 'day_of_month',
+      recurrence_day: 15,
+    })
+    assert.ok(String(monthly.available_from).slice(0, 10).endsWith('-15'))
+
+    const yearly = await createCadence('Załatw PITy', {
+      recurrence_kind: 'yearly',
+      recurrence_anchor: '04-30',
+    })
+    assert.ok(String(yearly.available_from).slice(0, 10).endsWith('-04-30'))
   } finally {
     server.kill('SIGTERM')
     await wait(500)
