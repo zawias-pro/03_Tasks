@@ -1,0 +1,20 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --c-bg: #ededf1;
+  --c-text: #2c2c2e;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --c-bg: #2b2b2f;
+  --c-text: #cfcfd4;
+}
+
+body {
+  margin: 0;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
