@@ -124,7 +124,7 @@ onRecordCreateRequest((e) => {
         if (name === "bots") {
           return { kind: "bot", id: ev.auth.id, name: ev.auth.getString("name") };
         }
-      } catch (err) {}
+      } catch (err) { void err; }
     }
     return { kind: "system", id: "system", name: "system" };
   };
@@ -148,7 +148,6 @@ onRecordUpdateRequest((e) => {
   const record = e.record;
   const original = record.original();
   const collectionName = record.collection().name;
-  const body = e.requestInfo().body || {};
 
   if (collectionName === "tasks") {
     if (record.getString("status") === "done" && !record.getString("resolution")) {
@@ -220,7 +219,7 @@ onRecordUpdateRequest((e) => {
         if (name === "bots") {
           return { kind: "bot", id: ev.auth.id, name: ev.auth.getString("name") };
         }
-      } catch (err) {}
+      } catch (err) { void err; }
     }
     return { kind: "system", id: "system", name: "system" };
   };
@@ -310,7 +309,7 @@ onRecordDeleteRequest((e) => {
         if (name === "bots") {
           return { kind: "bot", id: ev.auth.id, name: ev.auth.getString("name") };
         }
-      } catch (err) {}
+      } catch (err) { void err; }
     }
     return { kind: "system", id: "system", name: "system" };
   };

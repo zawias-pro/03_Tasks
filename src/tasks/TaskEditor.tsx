@@ -1,0 +1,210 @@
+import { type FormEvent, useState } from 'react'
+import { errorMessage } from '../lib/errors.ts'
+import type { LocalTask, TaskPriority, TaskResolution, TaskStatus } from '../model.ts'
+
+type Props = {
+  task: LocalTask
+  onClose: () => void
+  onSave: (id: string, changes: Partial<LocalTask>) => Promise<void>
+  onDelete: (id: string) => Promise<void>
+  onRestore: (id: string) => Promise<void>
+}
+
+const resolutionLabels: Record<Exclude<TaskResolution, ''>, string> = {
+  completed: 'Wykonane',
+  "won't_do": "Odrzucone (won't do)",
+  duplicate: 'Duplikat',
+}
+
+const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
+  const [title, setTitle] = useState(task.title)
+  const [description, setDescription] = useState(task.description)
+  const [status, setStatus] = useState<TaskStatus>(task.status)
+  const [resolution, setResolution] = useState<TaskResolution>(task.resolution)
+  const [priority, setPriority] = useState<TaskPriority>(task.priority)
+  const [inbox, setInbox] = useState(task.inbox)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const isDeleted = Boolean(task.deleted_at)
+  const canSave = title.trim() !== '' && (status !== 'done' || resolution !== '') && !busy
+
+  const handleStatus = (value: TaskStatus) => {
+    setStatus(value)
+    if (value !== 'done') setResolution('')
+  }
+
+  const handleSave = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!canSave) return
+    setBusy(true)
+    setError('')
+    try {
+      await onSave(task.id, {
+        title: title.trim(),
+        description,
+        status,
+        resolution: status === 'done' ? resolution : '',
+        priority,
+        inbox,
+      })
+      onClose()
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (!window.confirm('Ukryć zadanie? Będzie można je przywrócić z widoku Usunięte.')) return
+    setBusy(true)
+    setError('')
+    try {
+      await onDelete(task.id)
+      onClose()
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRestore = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await onRestore(task.id)
+      onClose()
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true">
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-zinc-100 sm:rounded-2xl">
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="text-lg font-semibold">{isDeleted ? 'Usunięte zadanie' : 'Edytuj zadanie'}</h2>
+          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            Zamknij
+          </button>
+        </div>
+
+        {isDeleted ? (
+          <div className="mt-4 space-y-4">
+            <p className="text-sm">{task.title}</p>
+            <p className="text-sm text-zinc-500">Zadanie jest ukryte, ale zostaje w historii.</p>
+            {error ? <p className="text-sm text-red-600">{error}</p> : null}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleRestore}
+                disabled={busy}
+                className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {busy ? 'Przywracanie...' : 'Przywróć'}
+              </button>
+              <button type="button" onClick={onClose} className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
+                Anuluj
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSave} className="mt-4 space-y-4">
+            <label className="block text-sm">
+              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Tytuł</span>
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Opis</span>
+              <textarea
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                rows={3}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Status</span>
+                <select
+                  value={status}
+                  onChange={(event) => handleStatus(event.target.value as TaskStatus)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="open">Otwarte</option>
+                  <option value="in_progress">W trakcie</option>
+                  <option value="done">Zrobione</option>
+                </select>
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Priorytet</span>
+                <select
+                  value={priority}
+                  onChange={(event) => setPriority(event.target.value as TaskPriority)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="normal">Standardowy</option>
+                  <option value="high">Wysoki</option>
+                </select>
+              </label>
+            </div>
+            {status === 'done' ? (
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Resolution</span>
+                <select
+                  value={resolution}
+                  onChange={(event) => setResolution(event.target.value as TaskResolution)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="">Wybierz...</option>
+                  <option value="completed">Wykonane</option>
+                  <option value="won't_do">Odrzucone (won't do)</option>
+                  <option value="duplicate">Duplikat</option>
+                </select>
+              </label>
+            ) : null}
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={!inbox}
+                onChange={(event) => setInbox(!event.target.checked)}
+                className="size-4 accent-blue-600"
+              />
+              To już nie Inbox
+            </label>
+            {error ? <p className="text-sm text-red-600">{error}</p> : null}
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={!canSave}
+                className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {busy ? 'Zapisywanie...' : 'Zapisz'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={busy}
+                className="rounded-lg border border-red-300 px-3 py-2 text-sm text-red-600 disabled:opacity-50 dark:border-red-900"
+              >
+                Ukryj
+              </button>
+            </div>
+            {status === 'done' && resolution ? (
+              <p className="text-xs text-zinc-500">Zamknięcie zapisze się jako {resolutionLabels[resolution]}.</p>
+            ) : null}
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export { TaskEditor }

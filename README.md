@@ -2,9 +2,11 @@
 
 PWA for fast task capture, an explicit Inbox, relations, cadences, follow-ups, reminders and an auditable history. Proof of concept first; requirements are expected to change after real use.
 
-## Step 1 status
+## Status
 
-This repository currently contains the schema, audit hooks, soft delete and a minimal PWA shell.
+Steps 1 and 2 are implemented: schema/audit/soft delete and the local-first PWA shell with fast capture and Inbox management.
+
+### Step 1: backend
 
 - PocketBase collections: `workspaces`, `workspace_members`, `bots`, `workspace_bots`, `tags`, `tasks`, `task_relations`, `comments`, `events`.
 - Tasks have status `open` / `in_progress` / `done`, resolution at `done`, a manual Inbox flag, tags, `available_from`, `due_at`, reminder fields, recurrence fields, `normal` / `high` priority and `deleted_at`.
@@ -12,9 +14,21 @@ This repository currently contains the schema, audit hooks, soft delete and a mi
 - Task create/update, tags, relations and comments append an immutable record to `events` with actor, action and before/after snapshots.
 - Notes and comments are separate. Relations are typed `relates_to`, `follows`, `blocked` and do not trigger automatic status changes.
 
-Not implemented yet: capture UI and offline outbox (step 2), automatic cadence creation (step 3), web push worker (step 4), bot token exchange and MCP (step 5).
+### Step 2: offline capture and Inbox
+
+- Capture accepts only a title and writes immediately to IndexedDB (Dexie), even with no network or VPN.
+- Inbox, all active tasks and soft-deleted tasks are views over the local store. Editing, status, resolution, priority, Inbox flag, hide and restore all queue an outbox mutation first.
+- The outbox coalesces pending changes per task and drains sequentially to PocketBase, sending explicit client-generated ids so offline creations are idempotent.
+- The app logs in with a PocketBase user, reuses the user's workspace or creates `Osobisty`, pulls tasks when online, and shows pending sync count/status. Reminders, tags/relations UI, recurrence creation and push worker are next.
 
 ## Development
+
+```sh
+npm install
+npm run dev
+```
+
+For the local PocketBase instance:
 
 ```sh
 podman compose up --build
@@ -29,7 +43,7 @@ Create a local superuser:
 podman compose exec pocketbase /pb/pocketbase superuser upsert admin@example.com 'REPLACE_WITH_STRONG_PASSWORD' --dir=/pb/pb_data
 ```
 
-Then create the first user in the PocketBase dashboard at http://127.0.0.1:8091/_/ and sign in. Public user signup is closed by migration; users are created by a superuser.
+Then create the first user in the PocketBase dashboard at http://127.0.0.1:8091/_/ and sign in as that user. Public user signup is closed by migration; users are created by a superuser.
 
 ## Tests
 
