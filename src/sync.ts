@@ -2,7 +2,7 @@ import type { RecordModel } from 'pocketbase'
 import { db } from './db.ts'
 import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
-import type { LocalTask, TaskPriority, TaskResolution, TaskStatus } from './model.ts'
+import type { LocalRelation, LocalTag, LocalTask, RelationKind, TaskPriority, TaskResolution, TaskStatus } from './model.ts'
 
 type SyncResult =
   | { ok: true; pushed: number; pulled: number }
@@ -54,6 +54,32 @@ const normalizeRemote = (record: RecordModel): LocalTask => {
   }
 }
 
+const normalizeRelationKind = (value: unknown): RelationKind => {
+  if (value === 'follows' || value === 'blocked') return value
+  return 'relates_to'
+}
+
+const normalizeTag = (record: RecordModel): LocalTag => {
+  const raw = record as unknown as Record<string, unknown>
+  return {
+    id: str(raw.id),
+    workspace: str(raw.workspace),
+    name: str(raw.name),
+    color: str(raw.color),
+  }
+}
+
+const normalizeRelation = (record: RecordModel): LocalRelation => {
+  const raw = record as unknown as Record<string, unknown>
+  return {
+    id: str(raw.id),
+    workspace: str(raw.workspace),
+    from_task: str(raw.from_task),
+    to_task: str(raw.to_task),
+    kind: normalizeRelationKind(raw.kind),
+  }
+}
+
 const editFields = (task: LocalTask) => ({
   title: task.title,
   description: task.description,
@@ -62,6 +88,7 @@ const editFields = (task: LocalTask) => ({
   inbox: task.inbox,
   in_today: task.in_today,
   priority: task.priority,
+  tags: task.tags,
   deleted_at: task.deleted_at,
 })
 
@@ -110,14 +137,24 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
       filter: `workspace = "${workspaceId}"`,
       sort: '-updated',
     })
+    const remoteTags = await pb.collection('tags').getFullList({
+      filter: `workspace = "${workspaceId}"`,
+    })
+    const remoteRelations = await pb.collection('task_relations').getFullList({
+      filter: `workspace = "${workspaceId}"`,
+    })
     const pendingIds = new Set((await db.outbox.toArray()).map((item) => item.taskId))
     let pulled = 0
-    await db.transaction('rw', db.tasks, async () => {
+    await db.transaction('rw', db.tasks, db.tags, db.relations, async () => {
       for (const record of remote) {
         if (pendingIds.has(record.id)) continue
         await db.tasks.put(normalizeRemote(record))
         pulled += 1
       }
+      await db.tags.where('workspace').equals(workspaceId).delete()
+      await db.tags.bulkPut(remoteTags.map(normalizeTag))
+      await db.relations.where('workspace').equals(workspaceId).delete()
+      await db.relations.bulkPut(remoteRelations.map(normalizeRelation))
     })
     return { ok: true, pushed, pulled }
   } catch (error) {

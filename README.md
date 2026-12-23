@@ -26,8 +26,10 @@ Steps 1 and 2 are implemented, plus the cadence backend and manual Today/Availab
 - Tasks have a manual `in_today` flag. `Today` only shows tasks explicitly added there; cadence and due tasks never enter Today automatically.
 - Completing a task with `recurrence_kind` other than `none` and `resolution=completed` creates a new task linked by `follows`, copies tags/priority/reminder settings, sets `inbox=false` and computes `available_from` for `after_completion`, `weekdays`, `day_of_month` and `yearly`.
 - Views: `Inbox`, `Today`, `Dostępne` (available_from reached), `Terminy` (due_at set), `Wszystkie`, `Usunięte`.
+- Tags can be created and assigned to tasks; tasks can have typed relations (`relates_to`, `follows`, `blocked`) and a follow-up action creates the next task linked by `follows`.
+- Tag/relation/follow-up mutations require network in this iteration and then refresh the local Dexie cache; task mutations remain offline-first.
 
-Still to do in step 3: tags and relations UI, creating the next task from a closed task, recurrence editor and full offline mutations for those entities. Steps 4 and 5 (push worker, bot token exchange/MCP) are not started.
+Still to do in step 3: recurrence editor in the UI and full offline mutations for tags/relations/follow-up. Steps 4 and 5 (push worker, bot token exchange/MCP) are not started.
 
 ## Development
 

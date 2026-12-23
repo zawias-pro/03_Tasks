@@ -27,6 +27,23 @@ export type LocalTask = {
   updated: string
 }
 
+export type RelationKind = 'relates_to' | 'follows' | 'blocked'
+
+export type LocalTag = {
+  id: string
+  workspace: string
+  name: string
+  color: string
+}
+
+export type LocalRelation = {
+  id: string
+  workspace: string
+  from_task: string
+  to_task: string
+  kind: RelationKind
+}
+
 export type OutboxItem = {
   seq?: number
   taskId: string

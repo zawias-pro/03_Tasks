@@ -9,6 +9,7 @@ import type { TaskStatus } from './model.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
+import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
 
 type View = 'inbox' | 'today' | 'available' | 'terms' | 'all' | 'deleted'
 
@@ -46,6 +47,14 @@ const App = () => {
     return list.sort((left, right) => right.created.localeCompare(left.created))
   }, [workspaceId]) ?? []
   const pending = useLiveQuery(() => db.outbox.count(), []) ?? 0
+  const tags = useLiveQuery(async () => {
+    if (!workspaceId) return []
+    return db.tags.where('workspace').equals(workspaceId).toArray()
+  }, [workspaceId]) ?? []
+  const relations = useLiveQuery(async () => {
+    if (!workspaceId) return []
+    return db.relations.where('workspace').equals(workspaceId).toArray()
+  }, [workspaceId]) ?? []
   const selected = tasks.find((task) => task.id === selectedId) ?? null
 
   useEffect(() => {
@@ -251,6 +260,9 @@ const App = () => {
         <TaskEditor
           key={selected.id}
           task={selected}
+          allTags={tags}
+          relations={relations}
+          allTasks={tasks}
           onClose={() => setSelectedId('')}
           onSave={async (id, changes) => {
             await updateTask(id, changes)
@@ -260,6 +272,14 @@ const App = () => {
           }}
           onRestore={async (id) => {
             await restoreTask(id)
+          }}
+          onCreateTag={(name) => createTag(workspaceId, name)}
+          onCreateRelation={async (fromTask, toTask, kind) => {
+            await createRelation(workspaceId, fromTask, toTask, kind)
+          }}
+          onDeleteRelation={deleteRelation}
+          onCreateFollowUp={async (task, title) => {
+            await createFollowUp(task, title)
           }}
         />
       ) : null}

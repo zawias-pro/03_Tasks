@@ -1,13 +1,28 @@
 import { type FormEvent, useState } from 'react'
 import { errorMessage } from '../lib/errors.ts'
-import type { LocalTask, TaskPriority, TaskResolution, TaskStatus } from '../model.ts'
+import type {
+  LocalRelation,
+  LocalTag,
+  LocalTask,
+  RelationKind,
+  TaskPriority,
+  TaskResolution,
+  TaskStatus,
+} from '../model.ts'
 
 type Props = {
   task: LocalTask
+  allTags: LocalTag[]
+  relations: LocalRelation[]
+  allTasks: LocalTask[]
   onClose: () => void
   onSave: (id: string, changes: Partial<LocalTask>) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onRestore: (id: string) => Promise<void>
+  onCreateTag: (name: string) => Promise<LocalTag>
+  onCreateRelation: (fromTask: string, toTask: string, kind: RelationKind) => Promise<void>
+  onDeleteRelation: (id: string) => Promise<void>
+  onCreateFollowUp: (task: LocalTask, title: string) => Promise<void>
 }
 
 const resolutionLabels: Record<Exclude<TaskResolution, ''>, string> = {
@@ -16,7 +31,30 @@ const resolutionLabels: Record<Exclude<TaskResolution, ''>, string> = {
   duplicate: 'Duplikat',
 }
 
-const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
+const relationText = (relation: LocalRelation, taskId: string, otherTitle: string) => {
+  if (relation.kind === 'relates_to') return `Powiązane z: ${otherTitle}`
+  if (relation.from_task === taskId) {
+    if (relation.kind === 'follows') return `Następuje po: ${otherTitle}`
+    return `Zablokowane przez: ${otherTitle}`
+  }
+  if (relation.kind === 'follows') return `Przed: ${otherTitle}`
+  return `Blokuje: ${otherTitle}`
+}
+
+const TaskEditor = ({
+  task,
+  allTags,
+  relations,
+  allTasks,
+  onClose,
+  onSave,
+  onDelete,
+  onRestore,
+  onCreateTag,
+  onCreateRelation,
+  onDeleteRelation,
+  onCreateFollowUp,
+}: Props) => {
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
   const [status, setStatus] = useState<TaskStatus>(task.status)
@@ -24,14 +62,91 @@ const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
   const [priority, setPriority] = useState<TaskPriority>(task.priority)
   const [inbox, setInbox] = useState(task.inbox)
   const [inToday, setInToday] = useState(task.in_today)
+  const [selectedTags, setSelectedTags] = useState<string[]>(task.tags)
+  const [tagName, setTagName] = useState('')
+  const [tagBusy, setTagBusy] = useState(false)
+  const [relationKind, setRelationKind] = useState<RelationKind>('relates_to')
+  const [relationTarget, setRelationTarget] = useState('')
+  const [relationBusy, setRelationBusy] = useState(false)
+  const [followUpTitle, setFollowUpTitle] = useState('')
+  const [followUpBusy, setFollowUpBusy] = useState(false)
+  const [followUpMessage, setFollowUpMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const isDeleted = Boolean(task.deleted_at)
   const canSave = title.trim() !== '' && (status !== 'done' || resolution !== '') && !busy
+  const taskRelations = relations.filter((relation) => relation.from_task === task.id || relation.to_task === task.id)
+  const otherTasks = allTasks.filter((candidate) => candidate.id !== task.id && !candidate.deleted_at)
 
   const handleStatus = (value: TaskStatus) => {
     setStatus(value)
     if (value !== 'done') setResolution('')
+  }
+
+  const toggleTag = (id: string) => {
+    setSelectedTags((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    )
+  }
+
+  const handleAddTag = async () => {
+    const name = tagName.trim()
+    if (!name || tagBusy) return
+    setTagBusy(true)
+    setError('')
+    try {
+      const tag = await onCreateTag(name)
+      setTagName('')
+      setSelectedTags((current) => (current.includes(tag.id) ? current : [...current, tag.id]))
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setTagBusy(false)
+    }
+  }
+
+  const handleAddRelation = async () => {
+    if (!relationTarget || relationBusy) return
+    setRelationBusy(true)
+    setError('')
+    try {
+      await onCreateRelation(task.id, relationTarget, relationKind)
+      setRelationTarget('')
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setRelationBusy(false)
+    }
+  }
+
+  const handleDeleteRelation = async (id: string) => {
+    if (relationBusy) return
+    setRelationBusy(true)
+    setError('')
+    try {
+      await onDeleteRelation(id)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setRelationBusy(false)
+    }
+  }
+
+  const handleFollowUp = async () => {
+    const nextTitle = followUpTitle.trim()
+    if (!nextTitle || followUpBusy) return
+    setFollowUpBusy(true)
+    setError('')
+    setFollowUpMessage('')
+    try {
+      await onCreateFollowUp(task, nextTitle)
+      setFollowUpTitle('')
+      setFollowUpMessage('Dodano następne zadanie z relacją follows.')
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setFollowUpBusy(false)
+    }
   }
 
   const handleSave = async (event: FormEvent) => {
@@ -48,6 +163,7 @@ const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
         priority,
         inbox,
         in_today: inToday,
+        tags: selectedTags,
       })
       onClose()
     } catch (caught) {
@@ -172,6 +288,120 @@ const TaskEditor = ({ task, onClose, onSave, onDelete, onRestore }: Props) => {
                 </select>
               </label>
             ) : null}
+
+            <div>
+              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Tagi</p>
+              <div className="flex flex-wrap gap-2">
+                {allTags.map((tag) => (
+                  <label key={tag.id} className="flex items-center gap-1.5 rounded-full border border-zinc-300 px-2.5 py-1 text-xs dark:border-zinc-700">
+                    <input
+                      type="checkbox"
+                      checked={selectedTags.includes(tag.id)}
+                      onChange={() => toggleTag(tag.id)}
+                      className="size-3.5 accent-blue-600"
+                    />
+                    {tag.name}
+                  </label>
+                ))}
+                {allTags.length === 0 ? <span className="text-xs text-zinc-500">Brak tagów.</span> : null}
+              </div>
+              <div className="mt-2 flex gap-2">
+                <input
+                  value={tagName}
+                  onChange={(event) => setTagName(event.target.value)}
+                  placeholder="Nowy tag"
+                  className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddTag}
+                  disabled={tagBusy || !tagName.trim()}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
+                >
+                  {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Relacje</p>
+              {taskRelations.length > 0 ? (
+                <ul className="mb-2 space-y-1">
+                  {taskRelations.map((relation) => {
+                    const otherId = relation.from_task === task.id ? relation.to_task : relation.from_task
+                    const otherTitle = allTasks.find((candidate) => candidate.id === otherId)?.title ?? otherId
+                    return (
+                      <li key={relation.id} className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs dark:border-zinc-800">
+                        <span>{relationText(relation, task.id, otherTitle)}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteRelation(relation.id)}
+                          disabled={relationBusy}
+                          className="text-red-600 disabled:opacity-50"
+                        >
+                          usuń
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="mb-2 text-xs text-zinc-500">Brak relacji.</p>
+              )}
+              <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto]">
+                <select
+                  value={relationKind}
+                  onChange={(event) => setRelationKind(event.target.value as RelationKind)}
+                  className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="relates_to">dotyczy</option>
+                  <option value="follows">następuje po</option>
+                  <option value="blocked">jest blokowane przez</option>
+                </select>
+                <select
+                  value={relationTarget}
+                  onChange={(event) => setRelationTarget(event.target.value)}
+                  className="min-w-0 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <option value="">Wybierz zadanie...</option>
+                  {otherTasks.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddRelation}
+                  disabled={relationBusy || !relationTarget}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs disabled:opacity-50 dark:border-zinc-700"
+                >
+                  {relationBusy ? 'Dodaję...' : 'Dodaj relację'}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Follow-up</p>
+              <div className="flex gap-2">
+                <input
+                  value={followUpTitle}
+                  onChange={(event) => setFollowUpTitle(event.target.value)}
+                  placeholder="Następne zadanie..."
+                  className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                <button
+                  type="button"
+                  onClick={handleFollowUp}
+                  disabled={followUpBusy || !followUpTitle.trim()}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
+                >
+                  {followUpBusy ? 'Tworzę...' : 'Utwórz następne'}
+                </button>
+              </div>
+              {followUpMessage ? <p className="mt-1 text-xs text-green-600">{followUpMessage}</p> : null}
+            </div>
+
             <div className="flex flex-wrap gap-4">
               <label className="flex items-center gap-2 text-sm">
                 <input
