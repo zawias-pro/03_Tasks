@@ -12,6 +12,7 @@ import type {
   TaskResolution,
   TaskStatus,
 } from '../model.ts'
+import { tagTone } from '../ui.ts'
 
 type Props = {
   task: LocalTask
@@ -31,9 +32,17 @@ type Props = {
   onCreateComment: (taskId: string, body: string) => Promise<void>
 }
 
+type EditorTab = 'details' | 'schedule' | 'links' | 'activity'
+
+const fieldClass =
+  'w-full rounded-xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15'
+const labelClass = 'mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted'
+const secondaryButton =
+  'rounded-xl border border-line bg-panel px-3.5 py-2 text-sm font-medium text-muted transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
+
 const resolutionLabels: Record<Exclude<TaskResolution, ''>, string> = {
   completed: 'Wykonane',
-  "won't_do": "Odrzucone (won't do)",
+  "won't_do": 'Odrzucone (won\'t do)',
   duplicate: 'Duplikat',
 }
 
@@ -45,6 +54,13 @@ const weekdayOptions = [
   ['fri', 'pt'],
   ['sat', 'sb'],
   ['sun', 'nd'],
+]
+
+const editorTabs: Array<{ id: EditorTab; label: string }> = [
+  { id: 'details', label: 'Zadanie' },
+  { id: 'schedule', label: 'Terminy' },
+  { id: 'links', label: 'Relacje' },
+  { id: 'activity', label: 'Aktywność' },
 ]
 
 const pad2 = (value: number) => String(value).padStart(2, '0')
@@ -86,7 +102,7 @@ const relationText = (relation: LocalRelation, taskId: string, otherTitle: strin
 const eventLabel = (event: LocalEvent) => {
   if (event.action === 'tasks.create') return 'Utworzono zadanie'
   if (event.action === 'tasks.update') return 'Zmieniono zadanie'
-  if (event.action === 'task.delete') return 'Ukryto zadanie'
+  if (event.action === 'task.delete') return 'Usunięto zadanie'
   if (event.action === 'task.restore') return 'Przywrócono zadanie'
   if (event.action === 'comments.create') return 'Dodano komentarz'
   if (event.action === 'task_relations.create') return 'Dodano relację'
@@ -94,6 +110,12 @@ const eventLabel = (event: LocalEvent) => {
   if (event.action === 'tags.create') return 'Utworzono tag'
   return event.action
 }
+
+const CloseIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-5" aria-hidden="true">
+    <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
+  </svg>
+)
 
 const TaskEditor = ({
   task,
@@ -112,6 +134,7 @@ const TaskEditor = ({
   onCreateFollowUp,
   onCreateComment,
 }: Props) => {
+  const [tab, setTab] = useState<EditorTab>('details')
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
   const [status, setStatus] = useState<TaskStatus>(task.status)
@@ -131,9 +154,7 @@ const TaskEditor = ({
     String(task.recurrence_interval > 0 ? task.recurrence_interval : ''),
   )
   const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<string[]>(task.recurrence_weekdays ?? [])
-  const [recurrenceDay, setRecurrenceDay] = useState(
-    String(task.recurrence_day > 0 ? task.recurrence_day : ''),
-  )
+  const [recurrenceDay, setRecurrenceDay] = useState(String(task.recurrence_day > 0 ? task.recurrence_day : ''))
   const [recurrenceAnchor, setRecurrenceAnchor] = useState(task.recurrence_anchor ?? '')
   const [tagName, setTagName] = useState('')
   const [tagBusy, setTagBusy] = useState(false)
@@ -151,6 +172,7 @@ const TaskEditor = ({
   const canSave = title.trim() !== '' && (status !== 'done' || resolution !== '') && !busy
   const taskRelations = relations.filter((relation) => relation.from_task === task.id || relation.to_task === task.id)
   const otherTasks = allTasks.filter((candidate) => candidate.id !== task.id && !candidate.deleted_at)
+  const sortedTags = [...allTags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
   const sortedComments = [...comments].sort((left, right) => left.created.localeCompare(right.created))
   const sortedEvents = [...events].sort((left, right) => right.created.localeCompare(left.created))
 
@@ -283,7 +305,7 @@ const TaskEditor = ({
   }
 
   const handleDelete = async () => {
-    if (!window.confirm('Ukryć zadanie? Będzie można je przywrócić z widoku Usunięte.')) return
+    if (!window.confirm('Usunąć zadanie? Będzie można je przywrócić z widoku Usunięte.')) return
     setBusy(true)
     setError('')
     try {
@@ -309,408 +331,478 @@ const TaskEditor = ({
     }
   }
 
+  const closeButton = (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label="Zamknij"
+      title="Zamknij"
+      className="grid size-10 shrink-0 place-items-center rounded-xl border border-transparent text-muted transition hover:border-line hover:bg-paper hover:text-ink"
+    >
+      <CloseIcon />
+    </button>
+  )
+
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true">
-      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 text-zinc-900 shadow-xl dark:bg-zinc-900 dark:text-zinc-100 sm:rounded-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <h2 className="text-lg font-semibold">{isDeleted ? 'Usunięte zadanie' : 'Edytuj zadanie'}</h2>
-          <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-            Zamknij
-          </button>
-        </div>
-
+    <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px] md:p-3" role="dialog" aria-modal="true">
+      <div className="flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink shadow-2xl md:h-full md:w-[min(700px,100%)] md:rounded-3xl">
         {isDeleted ? (
-          <div className="mt-4 space-y-4">
-            <p className="text-sm">{task.title}</p>
-            <p className="text-sm text-zinc-500">Zadanie jest ukryte, ale zostaje w historii.</p>
-            {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={handleRestore}
-                disabled={busy}
-                className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {busy ? 'Przywracanie...' : 'Przywróć'}
-              </button>
-              <button type="button" onClick={onClose} className="rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700">
-                Anuluj
-              </button>
+          <>
+            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Usunięte</p>
+                <h2 className="mt-0.5 text-lg font-semibold">Usunięte zadanie</h2>
+              </div>
+              {closeButton}
+            </header>
+            <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-6">
+              <div className="rounded-2xl border border-line bg-paper/50 p-4">
+                <p className="text-base font-medium">{task.title}</p>
+                <p className="mt-2 text-sm text-muted">Zadanie jest usunięte, ale zostaje w historii.</p>
+              </div>
+              {error ? (
+                <p className="mt-4 rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
+              ) : null}
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleRestore}
+                  disabled={busy}
+                  className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {busy ? 'Przywracanie...' : 'Przywróć'}
+                </button>
+                <button type="button" onClick={onClose} className={secondaryButton}>
+                  Anuluj
+                </button>
+              </div>
             </div>
-          </div>
+          </>
         ) : (
-          <form onSubmit={handleSave} className="mt-4 space-y-4">
-            <label className="block text-sm">
-              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Tytuł</span>
-              <input
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Opis</span>
-              <textarea
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                rows={3}
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
-              />
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Status</span>
-                <select
-                  value={status}
-                  onChange={(event) => handleStatus(event.target.value as TaskStatus)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-950"
-                >
-                  <option value="open">Otwarte</option>
-                  <option value="in_progress">W trakcie</option>
-                  <option value="done">Zrobione</option>
-                </select>
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Priorytet</span>
-                <select
-                  value={priority}
-                  onChange={(event) => setPriority(event.target.value as TaskPriority)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-950"
-                >
-                  <option value="normal">Standardowy</option>
-                  <option value="high">Wysoki</option>
-                </select>
-              </label>
+          <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
+            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Zadanie</p>
+                <h2 className="mt-0.5 truncate text-lg font-semibold">Edytuj zadanie</h2>
+              </div>
+              {closeButton}
+            </header>
+
+            <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-4 sm:px-6" role="tablist" aria-label="Sekcje zadania">
+              {editorTabs.map((item) => {
+                const active = tab === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setTab(item.id)}
+                    className={`relative shrink-0 px-3 py-3 text-sm font-medium transition ${
+                      active ? 'text-accent' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {item.label}
+                    {active ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
+                  </button>
+                )
+              })}
             </div>
-            {status === 'done' ? (
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Resolution</span>
-                <select
-                  value={resolution}
-                  onChange={(event) => setResolution(event.target.value as TaskResolution)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-950"
-                >
-                  <option value="">Wybierz...</option>
-                  <option value="completed">Wykonane</option>
-                  <option value="won't_do">Odrzucone (won't do)</option>
-                  <option value="duplicate">Duplikat</option>
-                </select>
-              </label>
+
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+              {tab === 'details' ? (
+                <div className="space-y-5">
+                  <div className="space-y-4">
+                    <label className="block">
+                      <span className={labelClass}>Tytuł</span>
+                      <input value={title} onChange={(event) => setTitle(event.target.value)} className={fieldClass} />
+                    </label>
+                    <label className="block">
+                      <span className={labelClass}>Opis</span>
+                      <textarea
+                        value={description}
+                        onChange={(event) => setDescription(event.target.value)}
+                        rows={4}
+                        className={`${fieldClass} resize-y`}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className={labelClass}>Status</span>
+                      <select value={status} onChange={(event) => handleStatus(event.target.value as TaskStatus)} className={fieldClass}>
+                        <option value="open">Otwarte</option>
+                        <option value="in_progress">W trakcie</option>
+                        <option value="done">Zrobione</option>
+                      </select>
+                    </label>
+                    <label className="block">
+                      <span className={labelClass}>Priorytet</span>
+                      <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} className={fieldClass}>
+                        <option value="normal">Standardowy</option>
+                        <option value="high">Wysoki</option>
+                      </select>
+                    </label>
+                    {status === 'done' ? (
+                      <label className="block sm:col-span-2">
+                        <span className={labelClass}>Resolution</span>
+                        <select value={resolution} onChange={(event) => setResolution(event.target.value as TaskResolution)} className={fieldClass}>
+                          <option value="">Wybierz...</option>
+                          <option value="completed">Wykonane</option>
+                          <option value="won't_do">Odrzucone (won't do)</option>
+                          <option value="duplicate">Duplikat</option>
+                        </select>
+                      </label>
+                    ) : null}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-paper/40 p-3.5 transition hover:border-accent/40">
+                      <input
+                        type="checkbox"
+                        checked={!inbox}
+                        onChange={(event) => setInbox(!event.target.checked)}
+                        className="mt-0.5 size-4 accent-[#c96f2e]"
+                      />
+                      <span>
+                        <span className="block text-sm font-medium">Poza Inboxem</span>
+                        <span className="text-xs text-muted">Inbox opuszcza się tylko ręcznie.</span>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-paper/40 p-3.5 transition hover:border-accent/40">
+                      <input
+                        type="checkbox"
+                        checked={inToday}
+                        onChange={(event) => setInToday(event.target.checked)}
+                        className="mt-0.5 size-4 accent-[#c96f2e]"
+                      />
+                      <span>
+                        <span className="block text-sm font-medium">Dodaj do Today</span>
+                        <span className="text-xs text-muted">Ręcznie wybrany fokus na dziś.</span>
+                      </span>
+                    </label>
+                  </div>
+
+                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold">Tagi</p>
+                        <p className="text-xs text-muted">Kliknij, aby przypisać lub odpiąć.</p>
+                      </div>
+                      <span className="rounded-full bg-panel px-2 py-0.5 text-[10px] font-semibold text-muted">{selectedTags.length} wybrane</span>
+                    </div>
+                    <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto pr-1">
+                      {sortedTags.map((tag) => {
+                        const tone = tagTone(tag.name)
+                        const selected = selectedTags.includes(tag.id)
+                        return (
+                          <label
+                            key={tag.id}
+                            className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                              selected ? tone.chip : 'border-line bg-panel text-muted hover:border-ink/20 hover:text-ink'
+                            }`}
+                          >
+                            <input type="checkbox" checked={selected} onChange={() => toggleTag(tag.id)} className="sr-only" />
+                            <span className={`size-2 rounded-full ${tone.dot}`} />
+                            {tag.name}
+                          </label>
+                        )
+                      })}
+                      {sortedTags.length === 0 ? <p className="text-xs text-muted">Brak tagów.</p> : null}
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <input
+                        value={tagName}
+                        onChange={(event) => setTagName(event.target.value)}
+                        placeholder="Nowy tag"
+                        className={`${fieldClass} min-w-0 flex-1 py-2`}
+                      />
+                      <button type="button" onClick={handleAddTag} className={secondaryButton}>
+                        {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              ) : null}
+
+              {tab === 'schedule' ? (
+                <div className="space-y-5">
+                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                    <p className="mb-4 text-sm font-semibold">Terminy i przypomnienia</p>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className={labelClass}>Dostępne od</span>
+                        <input type="date" value={availableFrom} onChange={(event) => setAvailableFrom(event.target.value)} className={fieldClass} />
+                      </label>
+                      <label className="block">
+                        <span className={labelClass}>Termin</span>
+                        <input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} className={fieldClass} />
+                      </label>
+                      <label className="block">
+                        <span className={labelClass}>Przypomnienie</span>
+                        <input type="datetime-local" value={reminderAt} onChange={(event) => setReminderAt(event.target.value)} className={fieldClass} />
+                      </label>
+                      <label className="block">
+                        <span className={labelClass}>Powtarzaj co (min)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={1440}
+                          placeholder="30"
+                          value={reminderRepeat}
+                          onChange={(event) => setReminderRepeat(event.target.value)}
+                          className={fieldClass}
+                        />
+                      </label>
+                    </div>
+                  </section>
+
+                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                    <p className="mb-4 text-sm font-semibold">Kadencja</p>
+                    <label className="block">
+                      <span className={labelClass}>Kadencja</span>
+                      <select value={recurrenceKind} onChange={(event) => setRecurrenceKind(event.target.value as RecurrenceKind)} className={fieldClass}>
+                        <option value="none">Brak</option>
+                        <option value="after_completion">Co N dni po ukończeniu</option>
+                        <option value="weekdays">W wybrane dni tygodnia</option>
+                        <option value="day_of_month">W wybrany dzień miesiąca</option>
+                        <option value="yearly">Co rok w dacie MM-DD</option>
+                      </select>
+                    </label>
+                    {recurrenceKind === 'after_completion' ? (
+                      <label className="mt-4 block">
+                        <span className={labelClass}>Co ile dni</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={3650}
+                          value={recurrenceInterval}
+                          onChange={(event) => setRecurrenceInterval(event.target.value)}
+                          className={fieldClass}
+                        />
+                      </label>
+                    ) : null}
+                    {recurrenceKind === 'weekdays' ? (
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        {weekdayOptions.map(([id, label]) => (
+                          <label
+                            key={id}
+                            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
+                              recurrenceWeekdays.includes(id)
+                                ? 'border-accent bg-accent-soft text-accent'
+                                : 'border-line bg-panel text-muted'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={recurrenceWeekdays.includes(id)}
+                              onChange={() => toggleWeekday(id)}
+                              className="sr-only"
+                            />
+                            {label}
+                          </label>
+                        ))}
+                      </div>
+                    ) : null}
+                    {recurrenceKind === 'day_of_month' ? (
+                      <label className="mt-4 block">
+                        <span className={labelClass}>Dzień miesiąca (1-31)</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={31}
+                          value={recurrenceDay}
+                          onChange={(event) => setRecurrenceDay(event.target.value)}
+                          className={fieldClass}
+                        />
+                      </label>
+                    ) : null}
+                    {recurrenceKind === 'yearly' ? (
+                      <label className="mt-4 block">
+                        <span className={labelClass}>Data roczna (MM-DD)</span>
+                        <input
+                          value={recurrenceAnchor}
+                          onChange={(event) => setRecurrenceAnchor(event.target.value)}
+                          placeholder="04-30"
+                          className={fieldClass}
+                        />
+                      </label>
+                    ) : null}
+                    <p className="mt-3 text-xs leading-relaxed text-muted">
+                      Po ukończeniu zadania powstanie kolejne z relacją follows i będzie widoczne po dacie dostępności.
+                    </p>
+                  </section>
+                </div>
+              ) : null}
+
+              {tab === 'links' ? (
+                <div className="space-y-5">
+                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                    <p className="mb-3 text-sm font-semibold">Relacje</p>
+                    {taskRelations.length > 0 ? (
+                      <ul className="mb-3 space-y-2">
+                        {taskRelations.map((relation) => {
+                          const otherId = relation.from_task === task.id ? relation.to_task : relation.from_task
+                          const otherTitle = allTasks.find((candidate) => candidate.id === otherId)?.title ?? otherId
+                          return (
+                            <li
+                              key={relation.id}
+                              className="flex items-center justify-between gap-3 rounded-xl border border-line bg-panel px-3 py-2 text-xs"
+                            >
+                              <span className="min-w-0 truncate">{relationText(relation, task.id, otherTitle)}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteRelation(relation.id)}
+                                disabled={relationBusy}
+                                className="shrink-0 font-medium text-danger transition hover:text-danger/80 disabled:opacity-50"
+                              >
+                                usuń
+                              </button>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="mb-3 text-xs text-muted">Brak relacji.</p>
+                    )}
+                    <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto]">
+                      <select
+                        value={relationKind}
+                        onChange={(event) => setRelationKind(event.target.value as RelationKind)}
+                        className={`${fieldClass} py-2`}
+                      >
+                        <option value="relates_to">dotyczy</option>
+                        <option value="follows">następuje po</option>
+                        <option value="blocked">jest blokowane przez</option>
+                      </select>
+                      <select
+                        value={relationTarget}
+                        onChange={(event) => setRelationTarget(event.target.value)}
+                        className={`${fieldClass} min-w-0 py-2`}
+                      >
+                        <option value="">Wybierz zadanie...</option>
+                        {otherTasks.map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.title}
+                          </option>
+                        ))}
+                      </select>
+                      <button type="button" onClick={handleAddRelation} disabled={relationBusy || !relationTarget} className={secondaryButton}>
+                        {relationBusy ? 'Dodaję...' : 'Dodaj relację'}
+                      </button>
+                    </div>
+                  </section>
+
+                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                    <p className="mb-1.5 text-sm font-semibold">Follow-up</p>
+                    <p className="mb-3 text-xs text-muted">Utwórz następne zadanie i połącz je relacją follows.</p>
+                    <div className="flex gap-2">
+                      <input
+                        value={followUpTitle}
+                        onChange={(event) => setFollowUpTitle(event.target.value)}
+                        placeholder="Następne zadanie..."
+                        className={`${fieldClass} min-w-0 flex-1 py-2`}
+                      />
+                      <button type="button" onClick={handleFollowUp} disabled={followUpBusy || !followUpTitle.trim()} className={secondaryButton}>
+                        {followUpBusy ? 'Tworzę...' : 'Utwórz następne'}
+                      </button>
+                    </div>
+                    {followUpMessage ? <p className="mt-2 text-xs text-ok">{followUpMessage}</p> : null}
+                  </section>
+                </div>
+              ) : null}
+
+              {tab === 'activity' ? (
+                <div className="space-y-5">
+                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                    <p className="mb-3 text-sm font-semibold">Komentarze</p>
+                    {sortedComments.length > 0 ? (
+                      <ul className="mb-3 space-y-2">
+                        {sortedComments.map((comment) => (
+                          <li key={comment.id} className="rounded-xl border border-line bg-panel px-3.5 py-2.5">
+                            <p className="text-[11px] text-muted">
+                              {comment.author_name || comment.author_kind}, {shortDate(comment.created)}
+                            </p>
+                            <p className="mt-1 whitespace-pre-wrap text-sm">{comment.body}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mb-3 text-xs text-muted">Brak komentarzy.</p>
+                    )}
+                    <div className="flex gap-2">
+                      <input
+                        value={commentBody}
+                        onChange={(event) => setCommentBody(event.target.value)}
+                        placeholder="Dodaj komentarz..."
+                        className={`${fieldClass} min-w-0 flex-1 py-2`}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddComment}
+                        disabled={commentBusy || !commentBody.trim()}
+                        className={secondaryButton}
+                      >
+                        {commentBusy ? 'Dodaję...' : 'Dodaj'}
+                      </button>
+                    </div>
+                  </section>
+
+                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                    <p className="mb-3 text-sm font-semibold">Historia zmian</p>
+                    {sortedEvents.length > 0 ? (
+                      <ol className="space-y-2.5">
+                        {sortedEvents.slice(0, 40).map((event) => (
+                          <li key={event.id} className="flex items-start gap-2.5 text-xs">
+                            <span className="mt-1 size-1.5 shrink-0 rounded-full bg-accent/70" />
+                            <span className="leading-relaxed text-muted">
+                              <span className="font-medium text-ink">{eventLabel(event)}</span>
+                              {', '}
+                              {event.actor_name || event.actor_kind}
+                              {', '}
+                              {shortDate(event.created)}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="text-xs text-muted">Brak historii dla tego zadania.</p>
+                    )}
+                  </section>
+                </div>
+              ) : null}
+            </div>
+
+            {error ? (
+              <p className="mx-5 mb-3 rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger sm:mx-6">{error}</p>
             ) : null}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Dostępne od</span>
-                <input
-                  type="date"
-                  value={availableFrom}
-                  onChange={(event) => setAvailableFrom(event.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Termin</span>
-                <input
-                  type="datetime-local"
-                  value={dueAt}
-                  onChange={(event) => setDueAt(event.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Przypomnienie</span>
-                <input
-                  type="datetime-local"
-                  value={reminderAt}
-                  onChange={(event) => setReminderAt(event.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-              </label>
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Powtarzaj co (min)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={1440}
-                  placeholder="30"
-                  value={reminderRepeat}
-                  onChange={(event) => setReminderRepeat(event.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-              </label>
-            </div>
-
-            <label className="block text-sm">
-              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Kadencja</span>
-              <select
-                value={recurrenceKind}
-                onChange={(event) => setRecurrenceKind(event.target.value as RecurrenceKind)}
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-              >
-                <option value="none">Brak</option>
-                <option value="after_completion">Co N dni po ukończeniu</option>
-                <option value="weekdays">W wybrane dni tygodnia</option>
-                <option value="day_of_month">W wybrany dzień miesiąca</option>
-                <option value="yearly">Co rok w dacie MM-DD</option>
-              </select>
-            </label>
-            {recurrenceKind === 'after_completion' ? (
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Co ile dni</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={3650}
-                  value={recurrenceInterval}
-                  onChange={(event) => setRecurrenceInterval(event.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-              </label>
-            ) : null}
-            {recurrenceKind === 'weekdays' ? (
-              <div className="flex flex-wrap gap-2">
-                {weekdayOptions.map(([id, label]) => (
-                  <label key={id} className="flex items-center gap-1 rounded-full border border-zinc-300 px-2.5 py-1 text-xs dark:border-zinc-700">
-                    <input
-                      type="checkbox"
-                      checked={recurrenceWeekdays.includes(id)}
-                      onChange={() => toggleWeekday(id)}
-                      className="size-3.5 accent-blue-600"
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            ) : null}
-            {recurrenceKind === 'day_of_month' ? (
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Dzień miesiąca (1-31)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  value={recurrenceDay}
-                  onChange={(event) => setRecurrenceDay(event.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-              </label>
-            ) : null}
-            {recurrenceKind === 'yearly' ? (
-              <label className="block text-sm">
-                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Data roczna (MM-DD)</span>
-                <input
-                  value={recurrenceAnchor}
-                  onChange={(event) => setRecurrenceAnchor(event.target.value)}
-                  placeholder="04-30"
-                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-              </label>
-            ) : null}
-
-            <div>
-              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Tagi</p>
-              <div className="flex flex-wrap gap-2">
-                {allTags.map((tag) => (
-                  <label key={tag.id} className="flex items-center gap-1.5 rounded-full border border-zinc-300 px-2.5 py-1 text-xs dark:border-zinc-700">
-                    <input
-                      type="checkbox"
-                      checked={selectedTags.includes(tag.id)}
-                      onChange={() => toggleTag(tag.id)}
-                      className="size-3.5 accent-blue-600"
-                    />
-                    {tag.name}
-                  </label>
-                ))}
-                {allTags.length === 0 ? <span className="text-xs text-zinc-500">Brak tagów.</span> : null}
-              </div>
-              <div className="mt-2 flex gap-2">
-                <input
-                  value={tagName}
-                  onChange={(event) => setTagName(event.target.value)}
-                  placeholder="Nowy tag"
-                  className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddTag}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
-                >
-                  {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Relacje</p>
-              {taskRelations.length > 0 ? (
-                <ul className="mb-2 space-y-1">
-                  {taskRelations.map((relation) => {
-                    const otherId = relation.from_task === task.id ? relation.to_task : relation.from_task
-                    const otherTitle = allTasks.find((candidate) => candidate.id === otherId)?.title ?? otherId
-                    return (
-                      <li key={relation.id} className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs dark:border-zinc-800">
-                        <span>{relationText(relation, task.id, otherTitle)}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRelation(relation.id)}
-                          disabled={relationBusy}
-                          className="text-red-600 disabled:opacity-50"
-                        >
-                          usuń
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              ) : (
-                <p className="mb-2 text-xs text-zinc-500">Brak relacji.</p>
-              )}
-              <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto]">
-                <select
-                  value={relationKind}
-                  onChange={(event) => setRelationKind(event.target.value as RelationKind)}
-                  className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
-                >
-                  <option value="relates_to">dotyczy</option>
-                  <option value="follows">następuje po</option>
-                  <option value="blocked">jest blokowane przez</option>
-                </select>
-                <select
-                  value={relationTarget}
-                  onChange={(event) => setRelationTarget(event.target.value)}
-                  className="min-w-0 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950"
-                >
-                  <option value="">Wybierz zadanie...</option>
-                  {otherTasks.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.title}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={handleAddRelation}
-                  disabled={relationBusy || !relationTarget}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs disabled:opacity-50 dark:border-zinc-700"
-                >
-                  {relationBusy ? 'Dodaję...' : 'Dodaj relację'}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Follow-up</p>
-              <div className="flex gap-2">
-                <input
-                  value={followUpTitle}
-                  onChange={(event) => setFollowUpTitle(event.target.value)}
-                  placeholder="Następne zadanie..."
-                  className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-                <button
-                  type="button"
-                  onClick={handleFollowUp}
-                  disabled={followUpBusy || !followUpTitle.trim()}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
-                >
-                  {followUpBusy ? 'Tworzę...' : 'Utwórz następne'}
-                </button>
-              </div>
-              {followUpMessage ? <p className="mt-1 text-xs text-green-600">{followUpMessage}</p> : null}
-            </div>
-
-            <div className="flex flex-wrap gap-4">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={!inbox}
-                  onChange={(event) => setInbox(!event.target.checked)}
-                  className="size-4 accent-blue-600"
-                />
-                To już nie Inbox
-              </label>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={inToday}
-                  onChange={(event) => setInToday(event.target.checked)}
-                  className="size-4 accent-blue-600"
-                />
-                Dodaj do Today
-              </label>
-            </div>
-
-            <div>
-              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Komentarze</p>
-              {sortedComments.length > 0 ? (
-                <ul className="mb-2 space-y-2">
-                  {sortedComments.map((comment) => (
-                    <li key={comment.id} className="rounded-lg bg-zinc-50 px-3 py-2 text-xs dark:bg-zinc-800">
-                      <p className="text-zinc-500">
-                        {comment.author_name || comment.author_kind} · {shortDate(comment.created)}
-                      </p>
-                      <p className="mt-0.5 whitespace-pre-wrap text-sm">{comment.body}</p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mb-2 text-xs text-zinc-500">Brak komentarzy.</p>
-              )}
-              <div className="flex gap-2">
-                <input
-                  value={commentBody}
-                  onChange={(event) => setCommentBody(event.target.value)}
-                  placeholder="Dodaj komentarz..."
-                  className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddComment}
-                  disabled={commentBusy || !commentBody.trim()}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
-                >
-                  {commentBusy ? 'Dodaję...' : 'Dodaj'}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Historia zmian</p>
-              {sortedEvents.length > 0 ? (
-                <ul className="space-y-1">
-                  {sortedEvents.slice(0, 30).map((event) => (
-                    <li key={event.id} className="text-xs text-zinc-500">
-                      <span className="text-zinc-700 dark:text-zinc-300">{eventLabel(event)}</span> ·{' '}
-                      {event.actor_name || event.actor_kind} · {shortDate(event.created)}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-zinc-500">Brak historii dla tego zadania.</p>
-              )}
-            </div>
-
-            {error ? <p className="text-sm text-red-600">{error}</p> : null}
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="submit"
-                disabled={!canSave}
-                className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-              >
-                {busy ? 'Zapisywanie...' : 'Zapisz'}
-              </button>
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-paper/70 px-5 py-4 sm:px-6">
               <button
                 type="button"
                 onClick={handleDelete}
                 disabled={busy}
-                className="rounded-lg border border-red-300 px-3 py-2 text-sm text-red-600 disabled:opacity-50 dark:border-red-900"
+                className="rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2 text-sm font-medium text-danger transition hover:border-danger/40 disabled:opacity-50"
               >
-                Ukryj
+                Usuń
               </button>
-            </div>
-            {status === 'done' && resolution ? (
-              <p className="text-xs text-zinc-500">Zamknięcie zapisze się jako {resolutionLabels[resolution]}.</p>
-            ) : null}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {status === 'done' && resolution ? (
+                  <span className="hidden text-xs text-muted sm:inline">Zapisze jako {resolutionLabels[resolution]}.</span>
+                ) : null}
+                <button type="button" onClick={onClose} className={secondaryButton}>
+                  Anuluj
+                </button>
+                <button
+                  type="submit"
+                  disabled={!canSave}
+                  className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? 'Zapisywanie...' : 'Zapisz'}
+                </button>
+              </div>
+            </footer>
           </form>
         )}
       </div>

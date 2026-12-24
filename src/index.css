@@ -1,20 +1,61 @@
 @import "tailwindcss";
 
-:root {
-  color-scheme: light;
-  --c-bg: #ededf1;
-  --c-text: #2c2c2e;
+@theme {
+  --color-paper: #f7f4ef;
+  --color-panel: #fffdfa;
+  --color-line: #e7e0d6;
+  --color-ink: #1c1917;
+  --color-muted: #78716c;
+  --color-accent: #c96f2e;
+  --color-accent-hover: #ad5c22;
+  --color-accent-soft: #f9e7d8;
+  --color-forest: #1e2b25;
+  --color-forest-hover: #2c4036;
+  --color-cream: #f4f1ea;
+  --color-sage: #a9b8ae;
+  --color-ok: #2f7a57;
+  --color-ok-soft: #e6f2ec;
+  --color-warn: #98671d;
+  --color-warn-soft: #fbf1df;
+  --color-danger: #b4433a;
+  --color-danger-soft: #fbeae8;
 }
 
-:root.dark {
-  color-scheme: dark;
-  --c-bg: #2b2b2f;
-  --c-text: #cfcfd4;
+:root {
+  color-scheme: light;
+}
+
+html {
+  background: #f7f4ef;
 }
 
 body {
   margin: 0;
-  background: var(--c-bg);
-  color: var(--c-text);
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  min-height: 100dvh;
+  background:
+    radial-gradient(900px 420px at 100% -10%, rgba(201, 111, 46, 0.1), transparent 60%),
+    radial-gradient(700px 380px at 0% 100%, rgba(47, 122, 87, 0.07), transparent 65%),
+    var(--color-paper);
+  color: var(--color-ink);
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+@layer base {
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+::selection {
+  background: rgba(201, 111, 46, 0.2);
 }

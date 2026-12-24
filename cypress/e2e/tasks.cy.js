@@ -21,7 +21,11 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').should('be.visible')
   }
 
-  it('capture, edit, tags, comments, follow-up, history, hide and restore', () => {
+  const openTab = (name) => {
+    cy.get('[role="dialog"]').contains('button', name).click()
+  }
+
+  it('capture, edit, tags, comments, follow-up, history, delete and restore', () => {
     cy.on('window:confirm', () => true)
     const title = unique('E2E inbox')
     const edited = `${title} edited`
@@ -40,21 +44,24 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').contains('button', 'Dodaj tag').click()
     cy.get('[role="dialog"]').contains('label', 'Praca').find('input[type="checkbox"]').should('be.checked')
 
+    openTab('Aktywność')
     cy.get('input[placeholder="Dodaj komentarz..."]').type('komentarz testowy')
     cy.get('[role="dialog"]').contains('button', /^Dodaj$/).click()
     cy.contains('komentarz testowy').should('be.visible')
 
+    openTab('Relacje')
     cy.get('input[placeholder="Następne zadanie..."]').type('Następne zadanie E2E')
     cy.get('[role="dialog"]').contains('button', 'Utwórz następne').click()
     cy.contains('Dodano następne zadanie').should('be.visible')
     cy.contains('Przed: Następne zadanie E2E').should('be.visible')
 
+    openTab('Zadanie')
     cy.contains('label', 'Dodaj do Today').find('input').check()
     cy.get('[role="dialog"] button[type="submit"]').click()
     cy.get('[role="dialog"]').should('not.exist')
     cy.contains('button', 'Wszystkie').click()
     cy.contains('button', edited).should('be.visible').click()
-    cy.get('[role="dialog"]').contains('button', 'Ukryj').click()
+    cy.get('[role="dialog"]').contains('button', 'Usuń').click()
     cy.get('[role="dialog"]').should('not.exist')
 
     cy.contains('button', 'Usunięte').click()
@@ -66,6 +73,13 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', 'Wszystkie').click()
     cy.contains('button', edited).should('be.visible')
     cy.contains('button', 'Today').click()
+    cy.contains('button', edited).should('be.visible')
+
+    cy.contains('button', 'Wszystkie').click()
+    cy.get('input[placeholder="Szukaj zadań..."]').type(edited)
+    cy.contains('button', edited).should('be.visible')
+    cy.get('input[placeholder="Szukaj zadań..."]').clear()
+    cy.get('aside').contains('button', 'Praca').click()
     cy.contains('button', edited).should('be.visible')
   })
 
@@ -95,8 +109,10 @@ describe('03_Tasks E2E', () => {
     capture(title)
     cy.contains('Zsynchronizowane', { timeout: 15000 }).should('be.visible')
     openTask(title)
+    openTab('Terminy')
     cy.contains('label', 'Kadencja').find('select').select('after_completion')
     cy.contains('label', 'Co ile dni').find('input').type('7')
+    openTab('Zadanie')
     cy.contains('label', 'Status').find('select').select('done')
     cy.contains('label', 'Resolution').find('select').select('completed')
     cy.get('[role="dialog"] button[type="submit"]').click()
@@ -105,6 +121,7 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', 'Wszystkie').click()
     cy.get('button').filter(`:contains("${title}")`).filter(':contains("Otwarte")').should('have.length', 1).click()
     cy.get('[role="dialog"]').should('be.visible')
+    openTab('Relacje')
     cy.contains(`Następuje po: ${title}`).should('be.visible')
   })
 })

@@ -6,6 +6,10 @@ type Props = {
   onAuthenticated: (userId: string) => void
 }
 
+const fieldClass =
+  'w-full rounded-xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15'
+const labelClass = 'mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted'
+
 const LoginForm = ({ onAuthenticated }: Props) => {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -30,51 +34,57 @@ const LoginForm = ({ onAuthenticated }: Props) => {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-zinc-100 px-4 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900"
-      >
-        <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">03_Tasks</p>
-        <h1 className="mt-1 text-2xl font-semibold">Zaloguj się</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          Konto tworzy się w panelu PocketBase. Potem capture działa też offline.
-        </p>
-        <div className="mt-5 space-y-4">
-          <label className="block text-sm">
-            <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Email</span>
-            <input
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Hasło</span>
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base outline-none focus:border-blue-500 dark:border-zinc-700 dark:bg-zinc-950"
-            />
-          </label>
-          {error ? (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
-              {error}
-            </p>
-          ) : null}
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-          >
-            {busy ? 'Logowanie...' : 'Zaloguj się'}
-          </button>
+    <div className="flex min-h-dvh items-center justify-center px-4 py-10 text-ink">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="grid size-10 place-items-center rounded-2xl bg-forest text-sm font-bold text-cream">03</span>
+          <div>
+            <p className="text-lg font-semibold tracking-tight">03_Tasks</p>
+            <p className="text-sm text-muted">Twoje zadania, także offline.</p>
+          </div>
         </div>
-      </form>
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-3xl border border-line bg-panel p-6 shadow-[0_8px_30px_rgba(28,25,23,0.06)] sm:p-7"
+        >
+          <h1 className="text-2xl font-semibold tracking-tight">Zaloguj się</h1>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted">
+            Konto tworzy się w panelu PocketBase. Po zalogowaniu capture działa też bez sieci.
+          </p>
+          <div className="mt-6 space-y-4">
+            <label className="block">
+              <span className={labelClass}>Email</span>
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className={fieldClass}
+              />
+            </label>
+            <label className="block">
+              <span className={labelClass}>Hasło</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className={fieldClass}
+              />
+            </label>
+            {error ? (
+              <p className="rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>
+            ) : null}
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy ? 'Logowanie...' : 'Zaloguj się'}
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   )
 }
