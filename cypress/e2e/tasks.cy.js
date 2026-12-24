@@ -170,9 +170,15 @@ describe('03_Tasks E2E', () => {
 
   it('keeps the phone layout simple with bottom navigation and a menu', () => {
     cy.viewport(390, 844)
+    const title = unique('Telefon anuluj')
     login()
     cy.get('aside').should('not.be.visible')
     cy.get('nav[aria-label="Nawigacja"]').should('be.visible')
+    cy.get('header h1').should('contain', 'Inbox')
+    capture(title)
+    openTask(title)
+    cy.get('[role="dialog"]').contains('button', 'Anuluj').click()
+    cy.get('[role="dialog"]').should('not.exist')
     cy.get('header h1').should('contain', 'Inbox')
     cy.get('header button[aria-label="Szukaj"]').click()
     cy.get('input[placeholder="Szukaj zadań..."]').should('be.visible').type('test')

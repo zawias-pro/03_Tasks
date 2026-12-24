@@ -20,6 +20,10 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 - **WHEN** the user taps the search icon in the phone top bar
 - **THEN** the search field replaces the view title row, and closing it clears and hides the field
 
+#### Scenario: Closing the phone editor keeps the view
+- **WHEN** the user closes a task editor with Anuluj on a phone
+- **THEN** the current view and bottom-bar selection stay unchanged and the closing tap does not activate another tab
+
 ### Requirement: Completed task styling
 A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, and its card background SHALL be visually subdued compared with active tasks. Its status dot and the word Zrobione SHALL remain readable.
 

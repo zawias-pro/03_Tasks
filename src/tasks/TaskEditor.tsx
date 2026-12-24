@@ -988,7 +988,7 @@ const TaskEditor = ({
               <p className="mx-5 mb-3 rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger sm:mx-6">{error}</p>
             ) : null}
 
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-paper/70 px-5 py-4 sm:px-6">
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-paper/70 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
               <button
                 type="button"
                 onClick={handleDelete}

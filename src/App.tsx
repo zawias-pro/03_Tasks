@@ -228,9 +228,11 @@ const App = () => {
   const [pushReady, setPushReady] = useState(false)
   const [pushAvailable, setPushAvailable] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
+  const [navLocked, setNavLocked] = useState(false)
   const [toast, setToast] = useState<ToastMessage | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const toastCounter = useRef(0)
+  const navUnlockTimer = useRef<number | null>(null)
 
   const tasks = useLiveQuery(async () => {
     if (!workspaceId) return []
@@ -292,6 +294,13 @@ const App = () => {
     )
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  useEffect(
+    () => () => {
+      if (navUnlockTimer.current) window.clearTimeout(navUnlockTimer.current)
+    },
+    [],
+  )
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -525,6 +534,13 @@ const App = () => {
   const closeMobileSearch = () => {
     setSearch('')
     setSearchOpen(false)
+  }
+
+  const closeEditor = () => {
+    setSelectedId('')
+    setNavLocked(true)
+    if (navUnlockTimer.current) window.clearTimeout(navUnlockTimer.current)
+    navUnlockTimer.current = window.setTimeout(() => setNavLocked(false), 400)
   }
 
   return (
@@ -959,7 +975,9 @@ const App = () => {
       ) : null}
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${
+          navLocked ? 'pointer-events-none' : ''
+        }`}
         aria-label="Nawigacja"
       >
         <div className="grid grid-cols-4">
@@ -1035,7 +1053,7 @@ const App = () => {
           allTasks={tasks}
           comments={comments.filter((comment) => comment.task === selected.id)}
           events={events.filter((event) => event.entity === 'tasks' && event.entity_id === selected.id)}
-          onClose={() => setSelectedId('')}
+          onClose={closeEditor}
           onSave={async (id, changes) => {
             await updateTask(id, changes)
             notify('Zapisano zmiany')
