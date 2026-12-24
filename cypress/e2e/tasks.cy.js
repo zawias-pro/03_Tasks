@@ -1,0 +1,110 @@
+describe('03_Tasks E2E', () => {
+  const unique = (prefix) => `${prefix} ${Date.now()}-${Math.floor(Math.random() * 10000)}`
+  const ownerEmail = 'owner@example.com'
+  const ownerPassword = 'e2e-user-pass'
+
+  const login = () => {
+    cy.visit('/')
+    cy.get('input[type="email"]').should('be.visible').type(ownerEmail)
+    cy.get('input[type="password"]').should('be.visible').type(ownerPassword, { log: false })
+    cy.contains('button', 'Zaloguj się').click()
+    cy.get('input[placeholder="Co masz do zrobienia?"]').should('be.visible')
+  }
+
+  const capture = (title) => {
+    cy.get('input[placeholder="Co masz do zrobienia?"]').type(`${title}{enter}`)
+    cy.contains('button', title).should('be.visible')
+  }
+
+  const openTask = (title) => {
+    cy.contains('button', title).click()
+    cy.get('[role="dialog"]').should('be.visible')
+  }
+
+  it('capture, edit, tags, comments, follow-up, history, hide and restore', () => {
+    cy.on('window:confirm', () => true)
+    const title = unique('E2E inbox')
+    const edited = `${title} edited`
+    login()
+    capture(title)
+    openTask(title)
+
+    cy.contains('label', 'Tytuł').find('input').clear().type(edited)
+    cy.contains('label', 'Opis').find('textarea').type('opis testowy')
+    cy.contains('label', 'Status').find('select').select('done')
+    cy.get('[role="dialog"] button[type="submit"]').should('be.disabled')
+    cy.contains('label', 'Resolution').find('select').select('completed')
+    cy.contains('label', 'Priorytet').find('select').select('high')
+
+    cy.get('[role="dialog"] input[placeholder="Nowy tag"]').type('Praca').should('have.value', 'Praca')
+    cy.get('[role="dialog"]').contains('button', 'Dodaj tag').click()
+    cy.get('[role="dialog"]').contains('label', 'Praca').find('input[type="checkbox"]').should('be.checked')
+
+    cy.get('input[placeholder="Dodaj komentarz..."]').type('komentarz testowy')
+    cy.get('[role="dialog"]').contains('button', /^Dodaj$/).click()
+    cy.contains('komentarz testowy').should('be.visible')
+
+    cy.get('input[placeholder="Następne zadanie..."]').type('Następne zadanie E2E')
+    cy.get('[role="dialog"]').contains('button', 'Utwórz następne').click()
+    cy.contains('Dodano następne zadanie').should('be.visible')
+    cy.contains('Przed: Następne zadanie E2E').should('be.visible')
+
+    cy.contains('label', 'Dodaj do Today').find('input').check()
+    cy.get('[role="dialog"] button[type="submit"]').click()
+    cy.get('[role="dialog"]').should('not.exist')
+    cy.contains('button', 'Wszystkie').click()
+    cy.contains('button', edited).should('be.visible').click()
+    cy.get('[role="dialog"]').contains('button', 'Ukryj').click()
+    cy.get('[role="dialog"]').should('not.exist')
+
+    cy.contains('button', 'Usunięte').click()
+    cy.contains('button', edited).should('be.visible')
+    openTask(edited)
+    cy.contains('h2', 'Usunięte zadanie').should('be.visible')
+    cy.contains('button', 'Przywróć').click()
+    cy.get('[role="dialog"]').should('not.exist')
+    cy.contains('button', 'Wszystkie').click()
+    cy.contains('button', edited).should('be.visible')
+    cy.contains('button', 'Today').click()
+    cy.contains('button', edited).should('be.visible')
+  })
+
+  it('captures offline and synchronizes when back online', () => {
+    const title = unique('Offline capture')
+    login()
+    cy.window().then((win) => {
+      Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => false })
+      win.dispatchEvent(new win.Event('offline'))
+    })
+    cy.contains('Offline').should('be.visible')
+    capture(title)
+    cy.contains(/Offline, \d+ zmian czeka/).should('be.visible')
+    cy.window().then((win) => {
+      Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => true })
+      win.dispatchEvent(new win.Event('online'))
+    })
+    cy.contains('Zsynchronizowane', { timeout: 15000 }).should('be.visible')
+    cy.reload()
+    cy.get('input[placeholder="Co masz do zrobienia?"]').should('be.visible')
+    cy.contains('button', title).should('be.visible')
+  })
+
+  it('creates the next cadence task after completion', () => {
+    const title = unique('Kadencja')
+    login()
+    capture(title)
+    cy.contains('Zsynchronizowane', { timeout: 15000 }).should('be.visible')
+    openTask(title)
+    cy.contains('label', 'Kadencja').find('select').select('after_completion')
+    cy.contains('label', 'Co ile dni').find('input').type('7')
+    cy.contains('label', 'Status').find('select').select('done')
+    cy.contains('label', 'Resolution').find('select').select('completed')
+    cy.get('[role="dialog"] button[type="submit"]').click()
+    cy.get('[role="dialog"]').should('not.exist')
+    cy.get('header', { timeout: 15000 }).should('contain', 'Zsynchronizowane')
+    cy.contains('button', 'Wszystkie').click()
+    cy.get('button').filter(`:contains("${title}")`).filter(':contains("Otwarte")').should('have.length', 1).click()
+    cy.get('[role="dialog"]').should('be.visible')
+    cy.contains(`Następuje po: ${title}`).should('be.visible')
+  })
+})

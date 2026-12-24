@@ -1,9 +1,12 @@
 import { type FormEvent, useState } from 'react'
 import { errorMessage } from '../lib/errors.ts'
 import type {
+  LocalComment,
+  LocalEvent,
   LocalRelation,
   LocalTag,
   LocalTask,
+  RecurrenceKind,
   RelationKind,
   TaskPriority,
   TaskResolution,
@@ -15,6 +18,8 @@ type Props = {
   allTags: LocalTag[]
   relations: LocalRelation[]
   allTasks: LocalTask[]
+  comments: LocalComment[]
+  events: LocalEvent[]
   onClose: () => void
   onSave: (id: string, changes: Partial<LocalTask>) => Promise<void>
   onDelete: (id: string) => Promise<void>
@@ -23,6 +28,7 @@ type Props = {
   onCreateRelation: (fromTask: string, toTask: string, kind: RelationKind) => Promise<void>
   onDeleteRelation: (id: string) => Promise<void>
   onCreateFollowUp: (task: LocalTask, title: string) => Promise<void>
+  onCreateComment: (taskId: string, body: string) => Promise<void>
 }
 
 const resolutionLabels: Record<Exclude<TaskResolution, ''>, string> = {
@@ -30,6 +36,42 @@ const resolutionLabels: Record<Exclude<TaskResolution, ''>, string> = {
   "won't_do": "Odrzucone (won't do)",
   duplicate: 'Duplikat',
 }
+
+const weekdayOptions = [
+  ['mon', 'pn'],
+  ['tue', 'wt'],
+  ['wed', 'śr'],
+  ['thu', 'cz'],
+  ['fri', 'pt'],
+  ['sat', 'sb'],
+  ['sun', 'nd'],
+]
+
+const pad2 = (value: number) => String(value).padStart(2, '0')
+
+const toDateInput = (value: string) => {
+  if (!value) return ''
+  return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : ''
+}
+
+const toLocalInput = (value: string) => {
+  if (!value) return ''
+  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
+  if (Number.isNaN(date.getTime())) return ''
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
+const fromDateInput = (value: string) => {
+  if (!value) return ''
+  return new Date(`${value}T00:00:00.000Z`).toISOString()
+}
+
+const fromLocalInput = (value: string) => {
+  if (!value) return ''
+  return new Date(value).toISOString()
+}
+
+const shortDate = (value: string) => value.replace('T', ' ').slice(0, 16)
 
 const relationText = (relation: LocalRelation, taskId: string, otherTitle: string) => {
   if (relation.kind === 'relates_to') return `Powiązane z: ${otherTitle}`
@@ -41,11 +83,25 @@ const relationText = (relation: LocalRelation, taskId: string, otherTitle: strin
   return `Blokuje: ${otherTitle}`
 }
 
+const eventLabel = (event: LocalEvent) => {
+  if (event.action === 'tasks.create') return 'Utworzono zadanie'
+  if (event.action === 'tasks.update') return 'Zmieniono zadanie'
+  if (event.action === 'task.delete') return 'Ukryto zadanie'
+  if (event.action === 'task.restore') return 'Przywrócono zadanie'
+  if (event.action === 'comments.create') return 'Dodano komentarz'
+  if (event.action === 'task_relations.create') return 'Dodano relację'
+  if (event.action === 'task_relations.delete') return 'Usunięto relację'
+  if (event.action === 'tags.create') return 'Utworzono tag'
+  return event.action
+}
+
 const TaskEditor = ({
   task,
   allTags,
   relations,
   allTasks,
+  comments,
+  events,
   onClose,
   onSave,
   onDelete,
@@ -54,6 +110,7 @@ const TaskEditor = ({
   onCreateRelation,
   onDeleteRelation,
   onCreateFollowUp,
+  onCreateComment,
 }: Props) => {
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
@@ -62,7 +119,22 @@ const TaskEditor = ({
   const [priority, setPriority] = useState<TaskPriority>(task.priority)
   const [inbox, setInbox] = useState(task.inbox)
   const [inToday, setInToday] = useState(task.in_today)
-  const [selectedTags, setSelectedTags] = useState<string[]>(task.tags)
+  const [selectedTags, setSelectedTags] = useState<string[]>(task.tags ?? [])
+  const [availableFrom, setAvailableFrom] = useState(toDateInput(task.available_from))
+  const [dueAt, setDueAt] = useState(toLocalInput(task.due_at))
+  const [reminderAt, setReminderAt] = useState(toLocalInput(task.reminder_at))
+  const [reminderRepeat, setReminderRepeat] = useState(
+    String(task.reminder_repeat_minutes > 0 ? task.reminder_repeat_minutes : ''),
+  )
+  const [recurrenceKind, setRecurrenceKind] = useState<RecurrenceKind>(task.recurrence_kind ?? 'none')
+  const [recurrenceInterval, setRecurrenceInterval] = useState(
+    String(task.recurrence_interval > 0 ? task.recurrence_interval : ''),
+  )
+  const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<string[]>(task.recurrence_weekdays ?? [])
+  const [recurrenceDay, setRecurrenceDay] = useState(
+    String(task.recurrence_day > 0 ? task.recurrence_day : ''),
+  )
+  const [recurrenceAnchor, setRecurrenceAnchor] = useState(task.recurrence_anchor ?? '')
   const [tagName, setTagName] = useState('')
   const [tagBusy, setTagBusy] = useState(false)
   const [relationKind, setRelationKind] = useState<RelationKind>('relates_to')
@@ -71,12 +143,16 @@ const TaskEditor = ({
   const [followUpTitle, setFollowUpTitle] = useState('')
   const [followUpBusy, setFollowUpBusy] = useState(false)
   const [followUpMessage, setFollowUpMessage] = useState('')
+  const [commentBody, setCommentBody] = useState('')
+  const [commentBusy, setCommentBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const isDeleted = Boolean(task.deleted_at)
   const canSave = title.trim() !== '' && (status !== 'done' || resolution !== '') && !busy
   const taskRelations = relations.filter((relation) => relation.from_task === task.id || relation.to_task === task.id)
   const otherTasks = allTasks.filter((candidate) => candidate.id !== task.id && !candidate.deleted_at)
+  const sortedComments = [...comments].sort((left, right) => left.created.localeCompare(right.created))
+  const sortedEvents = [...events].sort((left, right) => right.created.localeCompare(left.created))
 
   const handleStatus = (value: TaskStatus) => {
     setStatus(value)
@@ -85,6 +161,12 @@ const TaskEditor = ({
 
   const toggleTag = (id: string) => {
     setSelectedTags((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    )
+  }
+
+  const toggleWeekday = (id: string) => {
+    setRecurrenceWeekdays((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     )
   }
@@ -149,11 +231,29 @@ const TaskEditor = ({
     }
   }
 
+  const handleAddComment = async () => {
+    const body = commentBody.trim()
+    if (!body || commentBusy) return
+    setCommentBusy(true)
+    setError('')
+    try {
+      await onCreateComment(task.id, body)
+      setCommentBody('')
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setCommentBusy(false)
+    }
+  }
+
   const handleSave = async (event: FormEvent) => {
     event.preventDefault()
     if (!canSave) return
     setBusy(true)
     setError('')
+    let repeatValue = 0
+    if (Number(reminderRepeat) > 0) repeatValue = Number(reminderRepeat)
+    else if (reminderAt) repeatValue = 30
     try {
       await onSave(task.id, {
         title: title.trim(),
@@ -164,6 +264,15 @@ const TaskEditor = ({
         inbox,
         in_today: inToday,
         tags: selectedTags,
+        available_from: fromDateInput(availableFrom),
+        due_at: fromLocalInput(dueAt),
+        reminder_at: fromLocalInput(reminderAt),
+        reminder_repeat_minutes: repeatValue,
+        recurrence_kind: recurrenceKind,
+        recurrence_interval: Number(recurrenceInterval) > 0 ? Number(recurrenceInterval) : 0,
+        recurrence_weekdays: recurrenceKind === 'weekdays' ? recurrenceWeekdays : [],
+        recurrence_day: Number(recurrenceDay) > 0 ? Number(recurrenceDay) : 0,
+        recurrence_anchor: recurrenceKind === 'yearly' ? recurrenceAnchor.trim() : '',
       })
       onClose()
     } catch (caught) {
@@ -289,6 +398,115 @@ const TaskEditor = ({
               </label>
             ) : null}
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Dostępne od</span>
+                <input
+                  type="date"
+                  value={availableFrom}
+                  onChange={(event) => setAvailableFrom(event.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Termin</span>
+                <input
+                  type="datetime-local"
+                  value={dueAt}
+                  onChange={(event) => setDueAt(event.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Przypomnienie</span>
+                <input
+                  type="datetime-local"
+                  value={reminderAt}
+                  onChange={(event) => setReminderAt(event.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+              </label>
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Powtarzaj co (min)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={1440}
+                  placeholder="30"
+                  value={reminderRepeat}
+                  onChange={(event) => setReminderRepeat(event.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+              </label>
+            </div>
+
+            <label className="block text-sm">
+              <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Kadencja</span>
+              <select
+                value={recurrenceKind}
+                onChange={(event) => setRecurrenceKind(event.target.value as RecurrenceKind)}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+              >
+                <option value="none">Brak</option>
+                <option value="after_completion">Co N dni po ukończeniu</option>
+                <option value="weekdays">W wybrane dni tygodnia</option>
+                <option value="day_of_month">W wybrany dzień miesiąca</option>
+                <option value="yearly">Co rok w dacie MM-DD</option>
+              </select>
+            </label>
+            {recurrenceKind === 'after_completion' ? (
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Co ile dni</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={recurrenceInterval}
+                  onChange={(event) => setRecurrenceInterval(event.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+              </label>
+            ) : null}
+            {recurrenceKind === 'weekdays' ? (
+              <div className="flex flex-wrap gap-2">
+                {weekdayOptions.map(([id, label]) => (
+                  <label key={id} className="flex items-center gap-1 rounded-full border border-zinc-300 px-2.5 py-1 text-xs dark:border-zinc-700">
+                    <input
+                      type="checkbox"
+                      checked={recurrenceWeekdays.includes(id)}
+                      onChange={() => toggleWeekday(id)}
+                      className="size-3.5 accent-blue-600"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            {recurrenceKind === 'day_of_month' ? (
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Dzień miesiąca (1-31)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={recurrenceDay}
+                  onChange={(event) => setRecurrenceDay(event.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+              </label>
+            ) : null}
+            {recurrenceKind === 'yearly' ? (
+              <label className="block text-sm">
+                <span className="mb-1 block text-zinc-600 dark:text-zinc-400">Data roczna (MM-DD)</span>
+                <input
+                  value={recurrenceAnchor}
+                  onChange={(event) => setRecurrenceAnchor(event.target.value)}
+                  placeholder="04-30"
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+              </label>
+            ) : null}
+
             <div>
               <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Tagi</p>
               <div className="flex flex-wrap gap-2">
@@ -315,8 +533,7 @@ const TaskEditor = ({
                 <button
                   type="button"
                   onClick={handleAddTag}
-                  disabled={tagBusy || !tagName.trim()}
-                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
                 >
                   {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
                 </button>
@@ -422,6 +639,57 @@ const TaskEditor = ({
                 Dodaj do Today
               </label>
             </div>
+
+            <div>
+              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Komentarze</p>
+              {sortedComments.length > 0 ? (
+                <ul className="mb-2 space-y-2">
+                  {sortedComments.map((comment) => (
+                    <li key={comment.id} className="rounded-lg bg-zinc-50 px-3 py-2 text-xs dark:bg-zinc-800">
+                      <p className="text-zinc-500">
+                        {comment.author_name || comment.author_kind} · {shortDate(comment.created)}
+                      </p>
+                      <p className="mt-0.5 whitespace-pre-wrap text-sm">{comment.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mb-2 text-xs text-zinc-500">Brak komentarzy.</p>
+              )}
+              <div className="flex gap-2">
+                <input
+                  value={commentBody}
+                  onChange={(event) => setCommentBody(event.target.value)}
+                  placeholder="Dodaj komentarz..."
+                  className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddComment}
+                  disabled={commentBusy || !commentBody.trim()}
+                  className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm disabled:opacity-50 dark:border-zinc-700"
+                >
+                  {commentBusy ? 'Dodaję...' : 'Dodaj'}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1 text-sm text-zinc-600 dark:text-zinc-400">Historia zmian</p>
+              {sortedEvents.length > 0 ? (
+                <ul className="space-y-1">
+                  {sortedEvents.slice(0, 30).map((event) => (
+                    <li key={event.id} className="text-xs text-zinc-500">
+                      <span className="text-zinc-700 dark:text-zinc-300">{eventLabel(event)}</span> ·{' '}
+                      {event.actor_name || event.actor_kind} · {shortDate(event.created)}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-zinc-500">Brak historii dla tego zadania.</p>
+              )}
+            </div>
+
             {error ? <p className="text-sm text-red-600">{error}</p> : null}
             <div className="flex flex-wrap gap-2">
               <button

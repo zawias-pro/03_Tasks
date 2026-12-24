@@ -2,7 +2,19 @@ import type { RecordModel } from 'pocketbase'
 import { db } from './db.ts'
 import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
-import type { LocalRelation, LocalTag, LocalTask, RelationKind, TaskPriority, TaskResolution, TaskStatus } from './model.ts'
+import type {
+  LocalComment,
+  LocalEvent,
+  LocalRelation,
+  LocalTag,
+  LocalTask,
+  OutboxOperation,
+  RecurrenceKind,
+  RelationKind,
+  TaskPriority,
+  TaskResolution,
+  TaskStatus,
+} from './model.ts'
 
 type SyncResult =
   | { ok: true; pushed: number; pulled: number }
@@ -26,6 +38,18 @@ const normalizeResolution = (value: unknown): TaskResolution => {
 
 const normalizePriority = (value: unknown): TaskPriority => (value === 'high' ? 'high' : 'normal')
 
+const normalizeRecurrence = (value: unknown): RecurrenceKind => {
+  if (value === 'after_completion' || value === 'weekdays' || value === 'day_of_month' || value === 'yearly') {
+    return value
+  }
+  return 'none'
+}
+
+const normalizeRelationKind = (value: unknown): RelationKind => {
+  if (value === 'follows' || value === 'blocked') return value
+  return 'relates_to'
+}
+
 const normalizeRemote = (record: RecordModel): LocalTask => {
   const raw = record as unknown as Record<string, unknown>
   return {
@@ -43,7 +67,9 @@ const normalizeRemote = (record: RecordModel): LocalTask => {
     due_at: str(raw.due_at),
     reminder_at: str(raw.reminder_at),
     reminder_repeat_minutes: num(raw.reminder_repeat_minutes),
-    recurrence_kind: str(raw.recurrence_kind) || 'none',
+    reminder_last_sent_at: str(raw.reminder_last_sent_at),
+    reminder_snoozed_until: str(raw.reminder_snoozed_until),
+    recurrence_kind: normalizeRecurrence(raw.recurrence_kind),
     recurrence_interval: num(raw.recurrence_interval),
     recurrence_weekdays: list(raw.recurrence_weekdays),
     recurrence_day: num(raw.recurrence_day),
@@ -52,11 +78,6 @@ const normalizeRemote = (record: RecordModel): LocalTask => {
     created: str(raw.created),
     updated: str(raw.updated),
   }
-}
-
-const normalizeRelationKind = (value: unknown): RelationKind => {
-  if (value === 'follows' || value === 'blocked') return value
-  return 'relates_to'
 }
 
 const normalizeTag = (record: RecordModel): LocalTag => {
@@ -80,6 +101,38 @@ const normalizeRelation = (record: RecordModel): LocalRelation => {
   }
 }
 
+const normalizeComment = (record: RecordModel): LocalComment => {
+  const raw = record as unknown as Record<string, unknown>
+  return {
+    id: str(raw.id),
+    workspace: str(raw.workspace),
+    task: str(raw.task),
+    body: str(raw.body),
+    author_kind: str(raw.author_kind),
+    author_id: str(raw.author_id),
+    author_name: str(raw.author_name),
+    created: str(raw.created),
+  }
+}
+
+const normalizeEvent = (record: RecordModel): LocalEvent => {
+  const raw = record as unknown as Record<string, unknown>
+  return {
+    id: str(raw.id),
+    workspace: str(raw.workspace),
+    actor_kind: str(raw.actor_kind),
+    actor_id: str(raw.actor_id),
+    actor_name: str(raw.actor_name),
+    source: str(raw.source),
+    action: str(raw.action),
+    entity: str(raw.entity),
+    entity_id: str(raw.entity_id),
+    before_json: str(raw.before_json),
+    after_json: str(raw.after_json),
+    created: str(raw.created),
+  }
+}
+
 const editFields = (task: LocalTask) => ({
   title: task.title,
   description: task.description,
@@ -89,73 +142,178 @@ const editFields = (task: LocalTask) => ({
   in_today: task.in_today,
   priority: task.priority,
   tags: task.tags,
+  available_from: task.available_from,
+  due_at: task.due_at,
+  reminder_at: task.reminder_at,
+  reminder_repeat_minutes: task.reminder_repeat_minutes,
+  reminder_snoozed_until: task.reminder_snoozed_until,
+  recurrence_kind: task.recurrence_kind,
+  recurrence_interval: task.recurrence_interval,
+  recurrence_weekdays: task.recurrence_weekdays,
+  recurrence_day: task.recurrence_day,
+  recurrence_anchor: task.recurrence_anchor,
   deleted_at: task.deleted_at,
 })
 
 const isStatus = (error: unknown, status: number) =>
   typeof error === 'object' && error !== null && 'status' in error && (error as { status?: number }).status === status
 
+const createWithId = async (
+  collection: 'tasks' | 'tags' | 'task_relations' | 'comments',
+  data: { id: string } & Record<string, unknown>,
+) => {
+  try {
+    return await pb.collection(collection).create(data)
+  } catch (error) {
+    if (!isStatus(error, 400)) throw error
+    try {
+      return await pb.collection(collection).getOne(data.id)
+    } catch {
+      throw error
+    }
+  }
+}
+
 const runSync = async (workspaceId: string): Promise<SyncResult> => {
   if (!pb.authStore.isValid) return { ok: false, error: 'Brak zalogowania.' }
   if (typeof navigator !== 'undefined' && !navigator.onLine) return { ok: false, error: 'Offline.' }
 
   try {
-    const tasks = pb.collection('tasks')
     let pushed = 0
     for (;;) {
       const item = await db.outbox.orderBy('seq').first()
       if (!item || item.seq === undefined) break
-      const payload = item.payload
-      if (item.operation === 'create') {
-        try {
-          const created = await tasks.create({
+      const operation: OutboxOperation = item.operation
+      if (item.collection === 'tasks') {
+        const payload = item.payload as LocalTask
+        if (operation === 'create') {
+          const created = await createWithId('tasks', {
             id: payload.id,
             workspace: payload.workspace,
             ...editFields(payload),
           })
           await db.tasks.put(normalizeRemote(created))
-        } catch (error) {
-          if (!isStatus(error, 400)) throw error
-          let existing: RecordModel | null = null
-          try {
-            existing = await tasks.getOne(payload.id)
-          } catch {
-            existing = null
-          }
-          if (!existing) throw error
-          await db.tasks.put(normalizeRemote(existing))
+        } else if (operation === 'update') {
+          const updated = await pb.collection('tasks').update(payload.id, editFields(payload))
+          await db.tasks.put(normalizeRemote(updated))
         }
-      } else {
-        const updated = await tasks.update(payload.id, editFields(payload))
-        await db.tasks.put(normalizeRemote(updated))
+      } else if (item.collection === 'tags') {
+        const payload = item.payload as LocalTag
+        if (operation === 'create') {
+          const created = await createWithId('tags', {
+            id: payload.id,
+            workspace: payload.workspace,
+            name: payload.name,
+            color: payload.color,
+          })
+          await db.tags.put(normalizeTag(created))
+        }
+      } else if (item.collection === 'relations') {
+        const payload = item.payload as LocalRelation
+        if (operation === 'create') {
+          const created = await createWithId('task_relations', {
+            id: payload.id,
+            workspace: payload.workspace,
+            from_task: payload.from_task,
+            to_task: payload.to_task,
+            kind: payload.kind,
+          })
+          await db.relations.put(normalizeRelation(created))
+        } else if (operation === 'delete') {
+          try {
+            await pb.collection('task_relations').delete(payload.id)
+          } catch (error) {
+            if (!isStatus(error, 404)) throw error
+          }
+        }
+      } else if (item.collection === 'comments') {
+        const payload = item.payload as LocalComment
+        if (operation === 'create') {
+          const created = await createWithId('comments', {
+            id: payload.id,
+            workspace: payload.workspace,
+            task: payload.task,
+            body: payload.body,
+          })
+          await db.comments.put(normalizeComment(created))
+        }
       }
       await db.outbox.delete(item.seq)
       pushed += 1
     }
 
-    const remote = await tasks.getFullList({
+    const remote = await pb.collection('tasks').getFullList({
       filter: `workspace = "${workspaceId}"`,
       sort: '-updated',
     })
     const remoteTags = await pb.collection('tags').getFullList({
       filter: `workspace = "${workspaceId}"`,
+      sort: 'name',
     })
     const remoteRelations = await pb.collection('task_relations').getFullList({
       filter: `workspace = "${workspaceId}"`,
     })
-    const pendingIds = new Set((await db.outbox.toArray()).map((item) => item.taskId))
-    let pulled = 0
-    await db.transaction('rw', db.tasks, db.tags, db.relations, async () => {
-      for (const record of remote) {
-        if (pendingIds.has(record.id)) continue
-        await db.tasks.put(normalizeRemote(record))
-        pulled += 1
-      }
-      await db.tags.where('workspace').equals(workspaceId).delete()
-      await db.tags.bulkPut(remoteTags.map(normalizeTag))
-      await db.relations.where('workspace').equals(workspaceId).delete()
-      await db.relations.bulkPut(remoteRelations.map(normalizeRelation))
+    const remoteComments = await pb.collection('comments').getFullList({
+      filter: `workspace = "${workspaceId}"`,
+      sort: 'created',
     })
+    const remoteEvents = await pb.collection('events').getFullList({
+      filter: `workspace = "${workspaceId}"`,
+      sort: '-created',
+    })
+    const pendingIds = new Set((await db.outbox.toArray()).map((item) => item.entityId))
+    let pulled = 0
+    await db.transaction(
+      'rw',
+      db.tasks,
+      db.tags,
+      db.relations,
+      db.comments,
+      db.events,
+      async () => {
+        for (const record of remote) {
+          if (pendingIds.has(record.id)) continue
+          await db.tasks.put(normalizeRemote(record))
+          pulled += 1
+        }
+
+        const remoteTagIds = new Set(remoteTags.map((record) => record.id))
+        await db.tags
+          .where('workspace')
+          .equals(workspaceId)
+          .filter((tag) => !pendingIds.has(tag.id) && !remoteTagIds.has(tag.id))
+          .delete()
+        for (const record of remoteTags) {
+          if (pendingIds.has(record.id)) continue
+          await db.tags.put(normalizeTag(record))
+        }
+
+        const remoteRelationIds = new Set(remoteRelations.map((record) => record.id))
+        await db.relations
+          .where('workspace')
+          .equals(workspaceId)
+          .filter((relation) => !pendingIds.has(relation.id) && !remoteRelationIds.has(relation.id))
+          .delete()
+        for (const record of remoteRelations) {
+          if (pendingIds.has(record.id)) continue
+          await db.relations.put(normalizeRelation(record))
+        }
+
+        const remoteCommentIds = new Set(remoteComments.map((record) => record.id))
+        await db.comments
+          .where('workspace')
+          .equals(workspaceId)
+          .filter((comment) => !pendingIds.has(comment.id) && !remoteCommentIds.has(comment.id))
+          .delete()
+        for (const record of remoteComments) {
+          if (pendingIds.has(record.id)) continue
+          await db.comments.put(normalizeComment(record))
+        }
+
+        await db.events.where('workspace').equals(workspaceId).delete()
+        await db.events.bulkPut(remoteEvents.map(normalizeEvent))
+      },
+    )
     return { ok: true, pushed, pulled }
   } catch (error) {
     return { ok: false, error: errorMessage(error) }
@@ -170,4 +328,4 @@ const syncNow = (workspaceId: string): Promise<SyncResult> => {
   return activeSync
 }
 
-export { normalizeRemote, syncNow }
+export { normalizeRelation, normalizeTag, syncNow }

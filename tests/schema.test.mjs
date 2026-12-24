@@ -95,7 +95,7 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
 
     const botRes = await api(
       '/api/collections/bots/records',
-      { method: 'POST', body: JSON.stringify({ name: 'Dwaget', permission: 'read', owner: user.id }) },
+      { method: 'POST', body: JSON.stringify({ name: 'BaseBot', permission: 'read', owner: user.id }) },
       token,
     )
     assert.equal(botRes.status, 200, JSON.stringify(botRes.body))
@@ -318,6 +318,103 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
       recurrence_anchor: '04-30',
     })
     assert.ok(String(yearly.available_from).slice(0, 10).endsWith('-04-30'))
+
+    const subs = await api(
+      '/api/collections/push_subscriptions/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          user: user.id,
+          workspace: workspace.id,
+          endpoint: 'https://push.example/endpoint-1',
+          p256dh: 'p256dh-key',
+          auth: 'auth-secret',
+          disabled: false,
+        }),
+      },
+      token,
+    )
+    assert.equal(subs.status, 200, JSON.stringify(subs.body))
+    const otherUser = await createUser('other@example.com')
+    const otherAuth = await api('/api/collections/users/auth-with-password', {
+      method: 'POST',
+      body: JSON.stringify({ identity: 'other@example.com', password: 'user-pass-1234' }),
+    })
+    assert.equal(otherAuth.status, 200)
+    const foreignSubs = await api('/api/collections/push_subscriptions/records', {}, otherAuth.body.token)
+    assert.equal(foreignSubs.status, 200)
+    assert.equal(foreignSubs.body.items.length, 0)
+    assert.ok(otherUser.id)
+
+    const botCreated = await api(
+      '/api/tasks/bots',
+      { method: 'POST', body: JSON.stringify({ name: 'Dwaget', permission: 'full', workspace: workspace.id }) },
+      token,
+    )
+    assert.equal(botCreated.status, 201, JSON.stringify(botCreated.body))
+    assert.match(String(botCreated.body.token), /^bt_/)
+    const botToken = botCreated.body.token
+    const botSession = await api('/api/tasks/bot-session', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${botToken}` },
+    })
+    assert.equal(botSession.status, 200, JSON.stringify(botSession.body))
+    assert.equal(botSession.body.record.id, user.id)
+    const botWho = await api('/api/tasks/bot-whoami', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${botToken}` },
+    })
+    assert.equal(botWho.status, 200, JSON.stringify(botWho.body))
+    assert.equal(botWho.body.id, botCreated.body.id)
+    assert.equal(botWho.body.permission, 'full')
+
+    const botTask = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        headers: { 'X-Bot-Token': botToken },
+        body: JSON.stringify({ workspace: workspace.id, title: 'Zadanie bota' }),
+      },
+      token,
+    )
+    assert.equal(botTask.status, 200, JSON.stringify(botTask.body))
+    const botEvents = await api(
+      `/api/collections/events/records?perPage=50&filter=${encodeURIComponent(`entity_id = "${botTask.body.id}"`)}`,
+      {},
+      token,
+    )
+    assert.equal(botEvents.status, 200)
+    assert.equal(botEvents.body.items[0].actor_kind, 'bot')
+    assert.equal(botEvents.body.items[0].actor_id, botCreated.body.id)
+    const botComment = await api(
+      '/api/collections/comments/records',
+      {
+        method: 'POST',
+        headers: { 'X-Bot-Token': botToken },
+        body: JSON.stringify({ task: botTask.body.id, body: 'Raport bota' }),
+      },
+      token,
+    )
+    assert.equal(botComment.status, 200, JSON.stringify(botComment.body))
+    assert.equal(botComment.body.author_kind, 'bot')
+    assert.equal(botComment.body.author_name, 'Dwaget')
+
+    const readBot = await api(
+      '/api/tasks/bots',
+      { method: 'POST', body: JSON.stringify({ name: 'Czytnik', permission: 'read', workspace: workspace.id }) },
+      token,
+    )
+    assert.equal(readBot.status, 201, JSON.stringify(readBot.body))
+    const readWrite = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        headers: { 'X-Bot-Token': readBot.body.token },
+        body: JSON.stringify({ workspace: workspace.id, title: 'Nie wolno' }),
+      },
+      token,
+    )
+    assert.equal(readWrite.status, 403, JSON.stringify(readWrite.body))
   } finally {
     server.kill('SIGTERM')
     await wait(500)

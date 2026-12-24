@@ -1,6 +1,10 @@
 export type TaskStatus = 'open' | 'in_progress' | 'done'
 export type TaskPriority = 'normal' | 'high'
 export type TaskResolution = '' | 'completed' | "won't_do" | 'duplicate'
+export type RecurrenceKind = 'none' | 'after_completion' | 'weekdays' | 'day_of_month' | 'yearly'
+export type RelationKind = 'relates_to' | 'follows' | 'blocked'
+export type OutboxCollection = 'tasks' | 'tags' | 'relations' | 'comments'
+export type OutboxOperation = 'create' | 'update' | 'delete'
 
 export type LocalTask = {
   id: string
@@ -17,7 +21,9 @@ export type LocalTask = {
   due_at: string
   reminder_at: string
   reminder_repeat_minutes: number
-  recurrence_kind: string
+  reminder_last_sent_at: string
+  reminder_snoozed_until: string
+  recurrence_kind: RecurrenceKind
   recurrence_interval: number
   recurrence_weekdays: string[]
   recurrence_day: number
@@ -26,8 +32,6 @@ export type LocalTask = {
   created: string
   updated: string
 }
-
-export type RelationKind = 'relates_to' | 'follows' | 'blocked'
 
 export type LocalTag = {
   id: string
@@ -44,10 +48,37 @@ export type LocalRelation = {
   kind: RelationKind
 }
 
+export type LocalComment = {
+  id: string
+  workspace: string
+  task: string
+  body: string
+  author_kind: string
+  author_id: string
+  author_name: string
+  created: string
+}
+
+export type LocalEvent = {
+  id: string
+  workspace: string
+  actor_kind: string
+  actor_id: string
+  actor_name: string
+  source: string
+  action: string
+  entity: string
+  entity_id: string
+  before_json: string
+  after_json: string
+  created: string
+}
+
 export type OutboxItem = {
   seq?: number
-  taskId: string
-  operation: 'create' | 'update'
-  payload: LocalTask
+  collection: OutboxCollection
+  entityId: string
+  operation: OutboxOperation
+  payload: LocalTask | LocalTag | LocalRelation | LocalComment
   createdAt: string
 }

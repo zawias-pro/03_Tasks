@@ -1,0 +1,116 @@
+name: Publish container images
+
+on:
+  push:
+    tags: ['*']
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install PocketBase for integration and E2E tests
+        run: |
+          wget -q -O /tmp/pocketbase.zip "https://github.com/pocketbase/pocketbase/releases/download/v0.39.10/pocketbase_0.39.10_linux_amd64.zip"
+          echo "67f68c8041dbb6a35fd7af5997ffc5063a7a7b96bf9df810360788f9e9975408  /tmp/pocketbase.zip" | sha256sum -c -
+          mkdir -p /tmp/pocketbase
+          unzip -q /tmp/pocketbase.zip pocketbase -d /tmp/pocketbase
+          chmod +x /tmp/pocketbase/pocketbase
+          echo "POCKETBASE_BIN=/tmp/pocketbase/pocketbase" >> "$GITHUB_ENV"
+
+      - name: Install Xvfb and Cypress binary
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb
+          npx cypress install
+          npx cypress verify
+
+      - run: npm run lint
+
+      - run: npm test
+
+      - run: npm run build
+
+      - name: Cypress E2E
+        run: npm run test:e2e
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - name: frontend
+            dockerfile: installation/frontend/Containerfile
+          - name: pocketbase
+            dockerfile: installation/pocketbase/Containerfile
+          - name: mcp
+            dockerfile: installation/mcp/Containerfile
+          - name: worker
+            dockerfile: installation/worker/Containerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate release tag
+        if: github.event_name == 'push'
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          if [[ ! "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?(\+[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Tag '$tag' is not a semantic version (for example 1.2.3)."
+            exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: github.event_name == 'push'
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/03-tasks-${{ matrix.image.name }}
+          tags: |
+            type=semver,pattern={{version}}
+          flavor: |
+            latest=false
+          labels: |
+            org.opencontainers.image.title=03_Tasks ${{ matrix.image.name }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.image.dockerfile }}
+          platforms: linux/amd64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
+          sbom: true

@@ -4,6 +4,13 @@ onRecordCreateRequest((e) => {
   const record = e.record;
   const collectionName = record.collection().name;
   const body = e.requestInfo().body || {};
+  const botToken = ((h) => h["x-bot-token"] || h["x_bot_token"] || h["X-Bot-Token"] || "")(e.requestInfo().headers || {});
+  if (botToken) {
+    const bots = e.app.findRecordsByFilter("bots", "token_hash = {:hash} && disabled != true", "", 1, 0, { hash: $security.sha256(botToken) });
+    if (bots.length === 0) throw new ForbiddenError("Nieprawidłowy bot.");
+    if (!e.auth || bots[0].getString("owner") !== e.auth.id) throw new ForbiddenError("Nieprawidłowy bot.");
+    if (bots[0].getString("permission") !== "full") throw new ForbiddenError("Bot ma uprawnienie read.");
+  }
 
   if (collectionName === "tasks") {
     if (!body.status) record.set("status", "open");
@@ -41,7 +48,26 @@ onRecordCreateRequest((e) => {
     }
     if (e.auth) {
       const authCollection = e.auth.collection().name;
-      if (authCollection === "users") {
+      let bot = null;
+      try {
+        const botToken = ((h) => h["x-bot-token"] || h["x_bot_token"] || h["X-Bot-Token"] || "")(e.requestInfo().headers || {});
+        if (botToken) {
+          const found = e.app.findRecordsByFilter(
+            "bots",
+            "token_hash = {:hash} && disabled != true",
+            "",
+            1,
+            0,
+            { hash: $security.sha256(botToken) },
+          );
+          if (found.length > 0 && found[0].getString("owner") === e.auth.id) bot = found[0];
+        }
+      } catch (err) { void err; }
+      if (bot) {
+        record.set("author_kind", "bot");
+        record.set("author_id", bot.id);
+        record.set("author_name", bot.getString("name"));
+      } else if (authCollection === "users") {
         record.set("author_kind", "user");
         record.set("author_id", e.auth.id);
         record.set("author_name", e.auth.getString("email"));
@@ -80,6 +106,8 @@ onRecordCreateRequest((e) => {
         due_at: r.getString("due_at"),
         reminder_at: r.getString("reminder_at"),
         reminder_repeat_minutes: r.getInt("reminder_repeat_minutes"),
+        reminder_last_sent_at: r.getString("reminder_last_sent_at"),
+        reminder_snoozed_until: r.getString("reminder_snoozed_until"),
         recurrence_kind: r.getString("recurrence_kind"),
         recurrence_interval: r.getInt("recurrence_interval"),
         recurrence_weekdays: r.get("recurrence_weekdays") || [],
@@ -117,6 +145,22 @@ onRecordCreateRequest((e) => {
   };
 
   const actor = (ev) => {
+    try {
+      const botToken = ((h) => h["x-bot-token"] || h["x_bot_token"] || h["X-Bot-Token"] || "")(ev.requestInfo().headers || {});
+      if (botToken) {
+        const found = ev.app.findRecordsByFilter(
+          "bots",
+          "token_hash = {:hash} && disabled != true",
+          "",
+          1,
+          0,
+          { hash: $security.sha256(botToken) },
+        );
+        if (found.length > 0 && ev.auth && found[0].getString("owner") === ev.auth.id) {
+          return { kind: "bot", id: found[0].id, name: found[0].getString("name") };
+        }
+      }
+    } catch (err) { void err; }
     if (ev.auth) {
       try {
         const name = ev.auth.collection().name;
@@ -150,6 +194,13 @@ onRecordUpdateRequest((e) => {
   const record = e.record;
   const original = record.original();
   const collectionName = record.collection().name;
+  const botToken = ((h) => h["x-bot-token"] || h["x_bot_token"] || h["X-Bot-Token"] || "")(e.requestInfo().headers || {});
+  if (botToken) {
+    const bots = e.app.findRecordsByFilter("bots", "token_hash = {:hash} && disabled != true", "", 1, 0, { hash: $security.sha256(botToken) });
+    if (bots.length === 0) throw new ForbiddenError("Nieprawidłowy bot.");
+    if (!e.auth || bots[0].getString("owner") !== e.auth.id) throw new ForbiddenError("Nieprawidłowy bot.");
+    if (bots[0].getString("permission") !== "full") throw new ForbiddenError("Bot ma uprawnienie read.");
+  }
 
   if (collectionName === "tasks") {
     if (record.getString("status") === "done" && !record.getString("resolution")) {
@@ -177,6 +228,8 @@ onRecordUpdateRequest((e) => {
         due_at: r.getString("due_at"),
         reminder_at: r.getString("reminder_at"),
         reminder_repeat_minutes: r.getInt("reminder_repeat_minutes"),
+        reminder_last_sent_at: r.getString("reminder_last_sent_at"),
+        reminder_snoozed_until: r.getString("reminder_snoozed_until"),
         recurrence_kind: r.getString("recurrence_kind"),
         recurrence_interval: r.getInt("recurrence_interval"),
         recurrence_weekdays: r.get("recurrence_weekdays") || [],
@@ -213,6 +266,22 @@ onRecordUpdateRequest((e) => {
   }
 
   const actor = (ev) => {
+    try {
+      const botToken = ((h) => h["x-bot-token"] || h["x_bot_token"] || h["X-Bot-Token"] || "")(ev.requestInfo().headers || {});
+      if (botToken) {
+        const found = ev.app.findRecordsByFilter(
+          "bots",
+          "token_hash = {:hash} && disabled != true",
+          "",
+          1,
+          0,
+          { hash: $security.sha256(botToken) },
+        );
+        if (found.length > 0 && ev.auth && found[0].getString("owner") === ev.auth.id) {
+          return { kind: "bot", id: found[0].id, name: found[0].getString("name") };
+        }
+      }
+    } catch (err) { void err; }
     if (ev.auth) {
       try {
         const name = ev.auth.collection().name;
@@ -387,6 +456,13 @@ onRecordUpdateRequest((e) => {
 onRecordDeleteRequest((e) => {
   const record = e.record;
   const collectionName = record.collection().name;
+  const botToken = ((h) => h["x-bot-token"] || h["x_bot_token"] || h["X-Bot-Token"] || "")(e.requestInfo().headers || {});
+  if (botToken) {
+    const bots = e.app.findRecordsByFilter("bots", "token_hash = {:hash} && disabled != true", "", 1, 0, { hash: $security.sha256(botToken) });
+    if (bots.length === 0) throw new ForbiddenError("Nieprawidłowy bot.");
+    if (!e.auth || bots[0].getString("owner") !== e.auth.id) throw new ForbiddenError("Nieprawidłowy bot.");
+    if (bots[0].getString("permission") !== "full") throw new ForbiddenError("Bot ma uprawnienie read.");
+  }
   const snapshot = (r) => {
     if (collectionName === "tasks") {
       return {
@@ -404,6 +480,8 @@ onRecordDeleteRequest((e) => {
         due_at: r.getString("due_at"),
         reminder_at: r.getString("reminder_at"),
         reminder_repeat_minutes: r.getInt("reminder_repeat_minutes"),
+        reminder_last_sent_at: r.getString("reminder_last_sent_at"),
+        reminder_snoozed_until: r.getString("reminder_snoozed_until"),
         recurrence_kind: r.getString("recurrence_kind"),
         recurrence_interval: r.getInt("recurrence_interval"),
         recurrence_weekdays: r.get("recurrence_weekdays") || [],
@@ -446,6 +524,22 @@ onRecordDeleteRequest((e) => {
   e.next();
 
   const actor = (ev) => {
+    try {
+      const botToken = ((h) => h["x-bot-token"] || h["x_bot_token"] || h["X-Bot-Token"] || "")(ev.requestInfo().headers || {});
+      if (botToken) {
+        const found = ev.app.findRecordsByFilter(
+          "bots",
+          "token_hash = {:hash} && disabled != true",
+          "",
+          1,
+          0,
+          { hash: $security.sha256(botToken) },
+        );
+        if (found.length > 0 && ev.auth && found[0].getString("owner") === ev.auth.id) {
+          return { kind: "bot", id: found[0].id, name: found[0].getString("name") };
+        }
+      }
+    } catch (err) { void err; }
     if (ev.auth) {
       try {
         const name = ev.auth.collection().name;
@@ -474,3 +568,101 @@ onRecordDeleteRequest((e) => {
   log.set("after_json", "");
   e.app.save(log);
 }, "tasks", "tags", "task_relations", "comments");
+
+routerAdd(
+  "POST",
+  "/api/tasks/bots",
+  (e) => {
+    const body = e.requestInfo().body || {};
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    if (name.length < 1 || name.length > 100) {
+      throw new BadRequestError("Nazwa bota musi mieć od 1 do 100 znaków.");
+    }
+    let permission = "";
+    if (body.permission === "read" || body.permission === "full") permission = body.permission;
+    if (!permission) throw new BadRequestError("Uprawnienie bota to read albo full.");
+    let workspaceId = typeof body.workspace === "string" ? body.workspace : "";
+    if (!workspaceId) {
+      const workspaces = e.app.findRecordsByFilter(
+        "workspaces",
+        "owner = {:owner}",
+        "created",
+        1,
+        0,
+        { owner: e.auth.id },
+      );
+      if (workspaces.length === 0) throw new BadRequestError("Brak workspace dla właściciela.");
+      workspaceId = workspaces[0].id;
+    }
+    const workspace = e.app.findRecordById("workspaces", workspaceId);
+    if (workspace.getString("owner") !== e.auth.id) {
+      throw new ForbiddenError("Nie można utworzyć bota w cudzym workspace.");
+    }
+    const existing = e.app.findRecordsByFilter(
+      "bots",
+      "owner = {:owner} && name = {:name}",
+      "",
+      1,
+      0,
+      { owner: e.auth.id, name: name },
+    );
+    if (existing.length > 0) throw new BadRequestError("Bot o tej nazwie już istnieje.");
+    const token = "bt_" + $security.randomString(48);
+    const bot = new Record(e.app.findCollectionByNameOrId("bots"));
+    bot.set("owner", e.auth.id);
+    bot.set("name", name);
+    bot.set("permission", permission);
+    bot.set("token_hash", $security.sha256(token));
+    e.app.save(bot);
+    const link = new Record(e.app.findCollectionByNameOrId("workspace_bots"));
+    link.set("workspace", workspaceId);
+    link.set("bot", bot.id);
+    e.app.save(link);
+    return e.json(201, { id: bot.id, name: name, permission: permission, workspace: workspaceId, token: token });
+  },
+  $apis.requireAuth("users"),
+);
+
+routerAdd("POST", "/api/tasks/bot-session", (e) => {
+  const header = e.request.header.get("Authorization") || "";
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+  if (!match) throw new UnauthorizedError("Brak tokenu bota.");
+  const bots = e.app.findRecordsByFilter(
+    "bots",
+    "token_hash = {:hash} && disabled != true",
+    "",
+    1,
+    0,
+    { hash: $security.sha256(match[1]) },
+  );
+  if (bots.length === 0) throw new UnauthorizedError("Nieprawidłowy token bota.");
+  const bot = bots[0];
+  const owner = e.app.findRecordById("users", bot.getString("owner"));
+  bot.set("last_used_at", new Date().toISOString().replace("T", " "));
+  e.app.save(bot);
+  return $apis.recordAuthResponse(e, owner, "");
+});
+
+routerAdd("POST", "/api/tasks/bot-whoami", (e) => {
+  const header = e.request.header.get("Authorization") || "";
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+  if (!match) throw new UnauthorizedError("Brak tokenu bota.");
+  const bots = e.app.findRecordsByFilter(
+    "bots",
+    "token_hash = {:hash} && disabled != true",
+    "",
+    1,
+    0,
+    { hash: $security.sha256(match[1]) },
+  );
+  if (bots.length === 0) throw new UnauthorizedError("Nieprawidłowy token bota.");
+  const bot = bots[0];
+  const links = e.app.findRecordsByFilter("workspace_bots", "bot = {:bot}", "", 1, 0, { bot: bot.id });
+  if (links.length === 0) throw new UnauthorizedError("Bot nie jest zainstalowany w workspace.");
+  return e.json(200, {
+    id: bot.id,
+    name: bot.getString("name"),
+    permission: bot.getString("permission"),
+    workspace: links[0].getString("workspace"),
+  });
+});

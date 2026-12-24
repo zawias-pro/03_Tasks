@@ -1,0 +1,75 @@
+name: 03-tasks
+
+services:
+  pocketbase:
+    image: ghcr.io/zawias-pro/03-tasks-pocketbase:${TASKS_VERSION:?}
+    restart: unless-stopped
+    expose:
+      - "8090"
+    volumes:
+      - ${TASKS_DATA_DIR:-../pb_data}:/pb/pb_data:Z
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    image: ghcr.io/zawias-pro/03-tasks-frontend:${TASKS_VERSION:?}
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    restart: unless-stopped
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mcp:
+    image: ghcr.io/zawias-pro/03-tasks-mcp:${TASKS_VERSION:?}
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      POCKETBASE_URL: http://03-tasks_pocketbase_1:8090
+      PORT: "3000"
+      APP_VERSION: ${TASKS_VERSION:?}
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    image: ghcr.io/zawias-pro/03-tasks-worker:${TASKS_VERSION:?}
+    depends_on:
+      pocketbase:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      PB_URL: http://03-tasks_pocketbase_1:8090
+      PB_ADMIN_EMAIL: ${TASKS_PB_ADMIN_EMAIL:?}
+      PB_ADMIN_PASSWORD: ${TASKS_PB_ADMIN_PASSWORD:?}
+      VAPID_SUBJECT: ${TASKS_VAPID_SUBJECT:?}
+      VAPID_PUBLIC_KEY: ${TASKS_VAPID_PUBLIC_KEY:?}
+      VAPID_PRIVATE_KEY: ${TASKS_VAPID_PRIVATE_KEY:?}
+      WORKER_PORT: "3001"
+      PUSH_INTERVAL_MS: "30000"
+    expose:
+      - "3001"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3001/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  default:
+    name: infra_proxy
+    external: true

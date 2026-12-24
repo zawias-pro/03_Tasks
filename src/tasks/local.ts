@@ -1,6 +1,7 @@
 import { db } from '../db.ts'
 import { createId } from '../lib/id.ts'
 import type { LocalTask } from '../model.ts'
+import { enqueue } from '../outbox.ts'
 
 const nowIso = () => new Date().toISOString()
 
@@ -21,6 +22,8 @@ const newTask = (workspace: string, title: string): LocalTask => {
     due_at: '',
     reminder_at: '',
     reminder_repeat_minutes: 0,
+    reminder_last_sent_at: '',
+    reminder_snoozed_until: '',
     recurrence_kind: 'none',
     recurrence_interval: 0,
     recurrence_weekdays: [],
@@ -32,40 +35,11 @@ const newTask = (workspace: string, title: string): LocalTask => {
   }
 }
 
-const enqueue = async (task: LocalTask, operation: 'create' | 'update') => {
-  const pendingCreate = await db.outbox
-    .where('taskId')
-    .equals(task.id)
-    .filter((item) => item.operation === 'create')
-    .first()
-  if (pendingCreate) {
-    await db.outbox.update(pendingCreate.seq!, { payload: task, createdAt: nowIso() })
-    return
-  }
-  if (operation === 'update') {
-    const pendingUpdate = await db.outbox
-      .where('taskId')
-      .equals(task.id)
-      .filter((item) => item.operation === 'update')
-      .first()
-    if (pendingUpdate) {
-      await db.outbox.update(pendingUpdate.seq!, { payload: task, createdAt: nowIso() })
-      return
-    }
-  }
-  await db.outbox.add({
-    taskId: task.id,
-    operation,
-    payload: task,
-    createdAt: nowIso(),
-  })
-}
-
-const createTask = async (workspace: string, title: string) => {
-  const task = newTask(workspace, title)
+const createTask = async (workspace: string, title: string, overrides: Partial<LocalTask> = {}) => {
+  const task = { ...newTask(workspace, title), ...overrides }
   await db.transaction('rw', db.tasks, db.outbox, async () => {
     await db.tasks.add(task)
-    await enqueue(task, 'create')
+    await enqueue('tasks', 'create', task.id, task)
   })
   return task
 }
@@ -77,7 +51,7 @@ const updateTask = async (id: string, changes: Partial<LocalTask>) => {
     if (!current) throw new Error('Zadanie nie istnieje lokalnie.')
     updated = { ...current, ...changes, updated: nowIso() }
     await db.tasks.put(updated)
-    await enqueue(updated, 'update')
+    await enqueue('tasks', 'update', updated.id, updated)
   })
   if (!updated) throw new Error('Nie udało się zapisać zadania.')
   return updated

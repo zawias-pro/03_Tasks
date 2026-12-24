@@ -6,8 +6,10 @@ import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
 import { prepareWorkspace } from './lib/workspace.ts'
 import type { TaskStatus } from './model.ts'
+import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
+import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
 
@@ -40,6 +42,10 @@ const App = () => {
   const [selectedId, setSelectedId] = useState('')
   const [error, setError] = useState('')
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const [pushReady, setPushReady] = useState(false)
+  const [pushAvailable, setPushAvailable] = useState(false)
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushMessage, setPushMessage] = useState('')
 
   const tasks = useLiveQuery(async () => {
     if (!workspaceId) return []
@@ -54,6 +60,14 @@ const App = () => {
   const relations = useLiveQuery(async () => {
     if (!workspaceId) return []
     return db.relations.where('workspace').equals(workspaceId).toArray()
+  }, [workspaceId]) ?? []
+  const comments = useLiveQuery(async () => {
+    if (!workspaceId) return []
+    return db.comments.where('workspace').equals(workspaceId).toArray()
+  }, [workspaceId]) ?? []
+  const events = useLiveQuery(async () => {
+    if (!workspaceId) return []
+    return db.events.where('workspace').equals(workspaceId).toArray()
   }, [workspaceId]) ?? []
   const selected = tasks.find((task) => task.id === selectedId) ?? null
 
@@ -87,7 +101,6 @@ const App = () => {
     if (!workspaceId || !online) return
     let cancelled = false
     const run = async () => {
-      setSyncMessage('Synchronizuję...')
       const result = await syncNow(workspaceId)
       if (cancelled) return
       setSyncMessage(result.ok ? '' : result.error)
@@ -101,6 +114,43 @@ const App = () => {
       window.clearInterval(timer)
     }
   }, [workspaceId, online, pending])
+
+  useEffect(() => {
+    if (!workspaceId || !import.meta.env.PROD || !pushSupported()) return
+    let cancelled = false
+    void hasPushSubscription().then((value) => {
+      if (cancelled) return
+      setPushAvailable(true)
+      setPushReady(value)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId])
+
+  useEffect(() => {
+    if (!workspaceId) return
+    const params = new URLSearchParams(window.location.search)
+    const action = params.get('reminderAction')
+    const taskId = params.get('taskId')
+    if (!taskId) return
+    let cancelled = false
+    const apply = async () => {
+      const task = await db.tasks.get(taskId)
+      if (!task || cancelled) return
+      if (action === 'done') {
+        await updateTask(taskId, { status: 'done', resolution: 'completed' })
+      } else if (action === 'snooze') {
+        await updateTask(taskId, { reminder_snoozed_until: new Date(Date.now() + 10 * 60000).toISOString() })
+      }
+      setSelectedId(taskId)
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+    void apply()
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId])
 
   const handleAuthenticated = (uid: string) => {
     setUserId(uid)
@@ -117,6 +167,23 @@ const App = () => {
     setSelectedId('')
     setError('')
     setSyncMessage('')
+    setPushReady(false)
+    setPushMessage('')
+  }
+
+  const handleEnablePush = async () => {
+    if (!userId || !workspaceId || pushBusy) return
+    setPushBusy(true)
+    setPushMessage('')
+    try {
+      await enablePush(userId, workspaceId)
+      setPushReady(true)
+      setPushMessage('Powiadomienia włączone.')
+    } catch (caught) {
+      setPushMessage(errorMessage(caught))
+    } finally {
+      setPushBusy(false)
+    }
   }
 
   const handleCapture = async (event: FormEvent) => {
@@ -174,8 +241,21 @@ const App = () => {
           <p className="text-xs font-semibold uppercase tracking-widest text-blue-600">03_Tasks</p>
           <p className="text-sm text-zinc-500">{pb.authStore.record?.email ?? ''}</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="text-right text-xs text-zinc-500">{syncLabel}</span>
+          {pushAvailable && pushReady ? (
+            <span className="text-xs text-green-600">Push włączony</span>
+          ) : null}
+          {pushAvailable && !pushReady ? (
+            <button
+              type="button"
+              onClick={handleEnablePush}
+              disabled={pushBusy}
+              className="rounded-lg border border-zinc-300 px-2 py-1 text-xs disabled:opacity-50 dark:border-zinc-700"
+            >
+              {pushBusy ? 'Włączam...' : 'Włącz powiadomienia'}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={handleLogout}
@@ -185,6 +265,7 @@ const App = () => {
           </button>
         </div>
       </header>
+      {pushMessage ? <p className="mx-auto max-w-2xl px-4 pt-2 text-xs text-zinc-500">{pushMessage}</p> : null}
 
       <main className="mx-auto max-w-2xl px-4 pb-24 pt-4">
         <form onSubmit={handleCapture} className="flex gap-2 pb-4">
@@ -263,6 +344,8 @@ const App = () => {
           allTags={tags}
           relations={relations}
           allTasks={tasks}
+          comments={comments.filter((comment) => comment.task === selected.id)}
+          events={events.filter((event) => event.entity === 'tasks' && event.entity_id === selected.id)}
           onClose={() => setSelectedId('')}
           onSave={async (id, changes) => {
             await updateTask(id, changes)
@@ -280,6 +363,11 @@ const App = () => {
           onDeleteRelation={deleteRelation}
           onCreateFollowUp={async (task, title) => {
             await createFollowUp(task, title)
+          }}
+          onCreateComment={async (taskId, body) => {
+            const userId = pb.authStore.record?.id ?? ''
+            const name = pb.authStore.record?.email ?? userId
+            await createComment(workspaceId, taskId, body, { kind: 'user', id: userId, name })
           }}
         />
       ) : null}

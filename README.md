@@ -4,7 +4,7 @@ PWA for fast task capture, an explicit Inbox, relations, cadences, follow-ups, r
 
 ## Status
 
-Steps 1 and 2 are implemented, plus the cadence backend and manual Today/Available/Terms views from step 3.
+Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, tags/relations/follow-up, cadences, Web Push worker, bot tokens and MCP. Automated checks cover PocketBase hook integration and Cypress E2E against real PocketBase + Vite.
 
 ### Step 1: backend
 
@@ -21,15 +21,41 @@ Steps 1 and 2 are implemented, plus the cadence backend and manual Today/Availab
 - The outbox coalesces pending changes per task and drains sequentially to PocketBase, sending explicit client-generated ids so offline creations are idempotent.
 - The app logs in with a PocketBase user, reuses the user's workspace or creates `Osobisty`, pulls tasks when online, and shows pending sync count/status.
 
-### Step 3: cadence and views (partial)
+### Step 3: cadence and views
 
 - Tasks have a manual `in_today` flag. `Today` only shows tasks explicitly added there; cadence and due tasks never enter Today automatically.
 - Completing a task with `recurrence_kind` other than `none` and `resolution=completed` creates a new task linked by `follows`, copies tags/priority/reminder settings, sets `inbox=false` and computes `available_from` for `after_completion`, `weekdays`, `day_of_month` and `yearly`.
 - Views: `Inbox`, `Today`, `Dostępne` (available_from reached), `Terminy` (due_at set), `Wszystkie`, `Usunięte`.
-- Tags can be created and assigned to tasks; tasks can have typed relations (`relates_to`, `follows`, `blocked`) and a follow-up action creates the next task linked by `follows`.
-- Tag/relation/follow-up mutations require network in this iteration and then refresh the local Dexie cache; task mutations remain offline-first.
+- Tags, typed relations (`relates_to`, `follows`, `blocked`), follow-up creation, comments and full task history are editable offline and drain through the shared Dexie outbox.
+- The task editor supports description, priority, Inbox/Today flags, available_from, due_at, reminder datetime and repeat interval, tags, relations, follow-up, comments, history and all recurrence kinds.
 
-Still to do in step 3: recurrence editor in the UI and full offline mutations for tags/relations/follow-up. Steps 4 and 5 (push worker, bot token exchange/MCP) are not started.
+### Step 4: push worker
+
+- `worker/index.mjs` (Node + `web-push`) polls tasks with `reminder_at`, respects `reminder_snoozed_until` and `reminder_repeat_minutes`, sends Web Push to subscriptions in the task workspace and records `reminder_last_sent_at`.
+- `public/push-sw.js` shows notifications with `Zrobione`, `Drzemka 10 min` and `Dismiss` actions; actions open the app with `?reminderAction=done|snooze&taskId=...` and the app applies the local mutation, so cadence creation and audit still work.
+- The header shows `Włącz powiadomienia` in production builds when a VAPID public key is present (`VITE_VAPID_PUBLIC_KEY`, see `.env.production`). A push subscription is stored in `push_subscriptions`.
+
+### Step 5: bots and MCP
+
+- Owner creates a bot with `POST /api/tasks/bots` (authenticated as the owner), body `{name, permission: "read"|"full", workspace?}`; the response contains a `bt_...` token shown once and stored only as SHA-256 in `bots.token_hash`.
+- `POST /api/tasks/bot-session` exchanges a bot token for an owner session, and `POST /api/tasks/bot-whoami` returns bot id/name/permission/workspace. Hooks reject writes from `read` bots and attribute audited task/comment changes to the bot actor when `X-Bot-Token` is present.
+- `mcp/server.ts` exposes Streamable HTTP MCP at `/mcp` with bearer bot token and tools `list_tasks`, `get_task`, `create_task`, `update_task`, `add_comment`, `create_relation`, `list_tags`, `create_tag`. Read bots can use read tools; write tools require `full`.
+
+## Tests
+
+```sh
+POCKETBASE_BIN=/path/to/pocketbase npm test
+POCKETBASE_BIN=/path/to/pocketbase npm run test:e2e
+```
+
+- `npm test`: PocketBase schema, audit, soft delete, cadence creation for all four recurrence kinds, push subscription isolation, bot token/session/whoami, actor attribution and read-only bot rejection.
+- `npm run test:e2e`: Cypress against real PocketBase + Vite: capture/edit/status validation/tags/comments/follow-up/history/hide/restore, offline capture then sync, cadence next task after completion. The runner starts PocketBase and Vite on random ports, creates the owner user, and uses headless Chrome (with Xvfb on Linux).
+
+## Deployment
+
+`installation/compose.yml` runs four pinned GHCR images: `pocketbase`, `frontend`, `mcp` and `worker`. `installation/frontend/Containerfile` builds the PWA with `.env.production` (VAPID public key); `installation/pocketbase/Containerfile`, `installation/mcp/Containerfile` and `installation/worker/Containerfile` package the services. Push tags matching semver trigger `.github/workflows/publish.yml`, which runs lint, integration tests, build and Cypress before publishing `03-tasks-{frontend,pocketbase,mcp,worker}` to GHCR.
+
+Required compose env: `TASKS_VERSION`, `TASKS_DATA_DIR`, `TASKS_PB_ADMIN_EMAIL`, `TASKS_PB_ADMIN_PASSWORD`, `TASKS_VAPID_SUBJECT`, `TASKS_VAPID_PUBLIC_KEY`, `TASKS_VAPID_PRIVATE_KEY`.
 
 ## Development
 
@@ -54,13 +80,3 @@ podman compose exec pocketbase /pb/pocketbase superuser upsert admin@example.com
 ```
 
 Then create the first user in the PocketBase dashboard at http://127.0.0.1:8091/_/ and sign in as that user. Public user signup is closed by migration; users are created by a superuser.
-
-## Tests
-
-The schema/audit test needs a PocketBase binary matching the container version:
-
-```sh
-POCKETBASE_BIN=/path/to/pocketbase npm test
-```
-
-`npm run lint && npm test && npm run build` requires project dependencies. The schema test itself uses only Node built-ins and a PocketBase binary.
