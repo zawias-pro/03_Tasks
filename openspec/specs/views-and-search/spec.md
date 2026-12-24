@@ -101,3 +101,14 @@ The interface SHALL clear the search input with a visible control and SHALL show
 #### Scenario: Clear search
 - **WHEN** the search field contains text and the user activates the clear control
 - **THEN** the search is cleared and the current view applies again
+
+### Requirement: Navigation exits search
+Choosing any view from the bottom navigation, sidebar or mobile menu, or choosing a tag, SHALL clear the active search query and close the mobile search field before showing the chosen view or tag. Navigation SHALL never be inert merely because a search query is active.
+
+#### Scenario: Tab switch while searching
+- **WHEN** the user has an active search query and taps Today, Timeline, another bottom tab or a tag
+- **THEN** the search is cleared and the chosen view or tag appears immediately
+
+#### Scenario: Search field closes on tab change
+- **WHEN** the mobile search field is open and the user taps a bottom navigation tab
+- **THEN** the search field closes and the top bar shows the chosen view heading

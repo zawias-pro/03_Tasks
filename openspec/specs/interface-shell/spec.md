@@ -6,7 +6,7 @@ Keep the task interface usable on desktop and phones, with tags visible as first
 ## Requirements
 
 ### Requirement: Desktop sidebar and mobile navigation
-On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the fixed view navigation with counts, the tag list with counts and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and compact search and menu controls, the bottom bar SHALL expose Inbox, Today, Dostępne and Menu, and the Menu sheet SHALL expose Timeline, Wszystkie, Usunięte, the tag list, push and sign-out. The phone Menu sheet SHALL scroll as one sheet and SHALL NOT limit the tag list to a small nested scroll area.
+On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the fixed view navigation with counts, the tag list with counts and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and compact search and menu controls, and the bottom bar SHALL expose Inbox, Today, Timeline, Tagi and Menu. The Menu sheet SHALL expose Dostępne teraz, Wszystkie, Usunięte, push and sign-out. Tapping Tagi SHALL open a tag sheet with a search field and all tags in the sheet's own scroll area.
 
 #### Scenario: Desktop has sidebar
 - **WHEN** the app is open at a desktop width
@@ -14,11 +14,11 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 
 #### Scenario: Phone keeps views reachable
 - **WHEN** the app is open at a phone width
-- **THEN** the bottom bar shows Inbox, Today, Dostępne and Menu, and opening Menu reveals the secondary views, tags and account actions without horizontal chip rows above the task list
+- **THEN** the bottom bar shows Inbox, Today, Timeline, Tagi and Menu, opening Menu reveals Dostępne teraz, Wszystkie, Usunięte and account actions, and opening Tagi reveals the tag list without horizontal chip rows above the task list
 
-#### Scenario: Phone menu tags use the sheet scroll
-- **WHEN** the workspace has many tags and the user scrolls the phone Menu sheet
-- **THEN** all tag rows scroll with the sheet instead of being confined to a small inner tag scrollbar
+#### Scenario: Phone tag sheet is searchable
+- **WHEN** the workspace has many tags and the user opens Tagi
+- **THEN** the tag sheet shows a search field, all matching tag rows scroll within the sheet, and choosing a tag closes the sheet and filters the list
 
 #### Scenario: Phone search stays out of the way
 - **WHEN** the user taps the search icon in the phone top bar
@@ -75,6 +75,17 @@ Every successful write operation SHALL show a short confirmation toast: Dodano z
 - **WHEN** the user saves an edited task
 - **THEN** the editor closes and a toast shows Zapisano zmiany
 
+### Requirement: Phone quick capture
+On phones the inline capture row SHALL be hidden and a floating Dodaj zadanie action SHALL open a bottom capture sheet. Saving a non-empty title SHALL always create the task in Inbox, close the sheet, clear any search and tag filter, switch to Inbox, place the new task first and highlight it briefly. Desktop SHALL keep the inline capture row; a successful capture there SHALL also switch to Inbox and highlight the new task.
+
+#### Scenario: Floating plus captures into Inbox
+- **WHEN** the user taps the floating Dodaj zadanie action on a phone and submits a title
+- **THEN** the capture sheet closes, the app shows Inbox with the new task at the top highlighted, and the task is in Inbox
+
+#### Scenario: Capture is refused when empty
+- **WHEN** the capture sheet is open with an empty or whitespace title
+- **THEN** the Dodaj button is disabled and no task is created
+
 ### Requirement: Visual system
 The interface SHALL use the warm paper background, dark forest sidebar, terracotta accent, distinct status colours for open, in progress and done, and a fixed muted palette with stable assignment per tag name. Keyboard focus SHALL remain visible, and user-visible text SHALL NOT contain the middle dot character (U+00B7).
 
@@ -87,7 +98,7 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Task editor panel
-Opening a task SHALL open the same editor panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL keep its header with a close button and its footer with save and delete actions visible while the middle content scrolls. The editor SHALL group fields into tabs Zadanie, Harmonogram, Relacje and Aktywność. The Zadanie tab SHALL show title, tags and due date before description, status, priority and Inbox/Today flags. The tag picker SHALL expand on demand with a search field and tag rows at least 44 px high, and selected tags SHALL appear as removable chips. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder field SHALL offer a visible clear control.
+Opening a task SHALL open the same editor panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL keep its header with a close button and its footer with save and delete actions visible while the middle content scrolls. The editor SHALL group fields into tabs Zadanie, Harmonogram, Relacje and Aktywność. The Zadanie tab SHALL show title, tags and due date before description, status, priority and Inbox/Today flags. Termin SHALL be a date-only input without time, while reminder remains a datetime input. The tag picker SHALL expand on demand with a search field and tag rows at least 44 px high, and selected tags SHALL appear as removable chips. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder field SHALL offer a visible clear control.
 
 #### Scenario: Close button stays visible while scrolling
 - **WHEN** the user opens a long task and scrolls the editor content

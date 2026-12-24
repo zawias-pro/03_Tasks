@@ -8,11 +8,21 @@ describe('03_Tasks E2E', () => {
     cy.get('input[type="email"]').should('be.visible').type(ownerEmail)
     cy.get('input[type="password"]').should('be.visible').type(ownerPassword, { log: false })
     cy.contains('button', 'Zaloguj się').click()
-    cy.get('input[placeholder="Co masz do zrobienia?"]').should('be.visible')
+    cy.get('header').should('be.visible')
   }
 
   const capture = (title) => {
-    cy.get('input[placeholder="Co masz do zrobienia?"]').type(`${title}{enter}`)
+    cy.get('input[placeholder="Co masz do zrobienia?"]:visible').type(`${title}{enter}`)
+    cy.contains('button', title).should('be.visible')
+    cy.get('[data-toast="success"]').should('contain', 'Dodano zadanie')
+  }
+
+  const captureMobile = (title) => {
+    cy.get('button[aria-label="Dodaj zadanie"]').should('be.visible').click()
+    cy.get('[data-testid="mobile-capture"]').should('be.visible')
+    cy.get('#mobile-capture-input').type(`${title}{enter}`)
+    cy.get('[data-testid="mobile-capture"]').should('not.exist')
+    cy.get('header h1').should('contain', 'Inbox')
     cy.contains('button', title).should('be.visible')
     cy.get('[data-toast="success"]').should('contain', 'Dodano zadanie')
   }
@@ -171,11 +181,8 @@ describe('03_Tasks E2E', () => {
     login()
     capture(title)
     openTask(title)
-    cy.get('#task-due-at').then(($el) => {
-      const input = $el[0]
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
-      setter.call(input, '2026-12-31T00:30')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
+    cy.get('#task-due-at').should('have.attr', 'type', 'date').then(($el) => {
+      setDateInput($el[0], '2026-12-31')
     })
     cy.get('[role="dialog"] button[type="submit"]').click()
     cy.get('[role="dialog"]').should('not.exist')
@@ -184,7 +191,7 @@ describe('03_Tasks E2E', () => {
     openTask(title)
     openTab('Aktywność')
     cy.contains('Termin:').should('be.visible')
-    cy.contains('2026-12-31 00:30').should('be.visible')
+    cy.get('[role="dialog"]').should('contain', '2026-12-31').and('not.contain', '00:30')
   })
 
   it('marks events and hides them from task lists until toggled', () => {
@@ -194,7 +201,7 @@ describe('03_Tasks E2E', () => {
     openTask(title)
     cy.contains('label', 'Typ').find('select').select('event')
     cy.get('#task-due-at').then(($el) => {
-      setDateInput($el[0], `${localDateKey(0)}T09:00`)
+      setDateInput($el[0], localDateKey(0))
     })
     openTab('Aktywność')
     cy.get('input[placeholder="Dodaj komentarz..."]').type('komentarz wydarzenia')
@@ -230,7 +237,7 @@ describe('03_Tasks E2E', () => {
       capture(title)
       openTask(title)
       cy.get('#task-due-at').then(($el) => {
-        setDateInput($el[0], `${date}T09:00`)
+        setDateInput($el[0], date)
       })
       cy.get('[role="dialog"] button[type="submit"]').click()
       cy.get('[role="dialog"]').should('not.exist')
@@ -261,8 +268,13 @@ describe('03_Tasks E2E', () => {
     login()
     cy.get('aside').should('not.be.visible')
     cy.get('nav[aria-label="Nawigacja"]').should('be.visible')
+    cy.get('nav[aria-label="Nawigacja"] > div > button').should('have.length', 5)
+    for (const label of ['Inbox', 'Today', 'Timeline', 'Tagi', 'Menu']) {
+      cy.get('nav[aria-label="Nawigacja"]').contains('button', label).should('be.visible')
+    }
     cy.get('header h1').should('contain', 'Inbox')
-    capture(title)
+    captureMobile(title)
+    cy.contains('button', title).should('have.attr', 'data-highlighted', 'true')
     cy.contains('button', title).should(($el) => {
       const rect = $el[0].getBoundingClientRect()
       expect(rect.height).to.be.at.least(44)
@@ -275,8 +287,8 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').should('not.exist')
     cy.get('header h1').should('contain', 'Inbox')
     openTask(title)
-    cy.get('#task-due-at').then(($el) => {
-      setDateInput($el[0], `${localDateKey(0)}T09:00`)
+    cy.get('#task-due-at').should('have.attr', 'type', 'date').then(($el) => {
+      setDateInput($el[0], localDateKey(0))
     })
     cy.get('#task-due-at').should(($el) => {
       const rect = $el[0].getBoundingClientRect()
@@ -287,11 +299,21 @@ describe('03_Tasks E2E', () => {
     cy.get('#task-due-at').should('have.value', '')
     cy.get('[role="dialog"]').contains('button', 'Anuluj').click()
     cy.get('[role="dialog"]').should('not.exist')
+    cy.get('nav[aria-label="Nawigacja"]').contains('button', 'Tagi').click()
+    cy.get('[data-testid="mobile-tags"]').should('be.visible')
+    cy.get('[data-testid="mobile-tags"] input[placeholder="Szukaj tagu..."]').should('be.visible').type('test')
+    cy.get('[data-testid="mobile-tags"] button[aria-label="Zamknij tagi"]').first().click()
+    cy.get('[data-testid="mobile-tags"]').should('not.exist')
     cy.get('header button[aria-label="Szukaj"]').click()
     cy.get('input[placeholder="Szukaj zadań..."]').should('be.visible').type('test')
+    cy.get('nav[aria-label="Nawigacja"]').contains('button', 'Today').click()
+    cy.get('header h1').should('contain', 'Today')
+    cy.get('input[placeholder="Szukaj zadań..."]').should('not.be.visible')
+    cy.get('header button[aria-label="Szukaj"]').click()
     cy.get('header button[aria-label="Zamknij wyszukiwanie"]').click()
     cy.get('header button[aria-label="Menu"]').click()
     cy.get('[data-testid="mobile-menu"]').contains('h2', 'Menu').should('be.visible')
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Dostępne teraz').should('be.visible')
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Wszystkie').click()
     cy.get('header h1').should('contain', 'Wszystkie zadania')
     cy.get('header button[aria-label="Menu"]').click()

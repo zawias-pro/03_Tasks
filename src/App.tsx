@@ -33,6 +33,7 @@ type IconName =
   | 'check'
   | 'flag'
   | 'event'
+  | 'tags'
 
 type ToastMessage = {
   id: number
@@ -104,6 +105,12 @@ const iconPaths: Record<IconName, ReactNode> = {
     </>
   ),
   event: <path d="M12 3l2.2 5.2L20 9l-4.1 3.9L17 19l-5-3-5 3 1.1-6.1L4 9l5.8-.8L12 3z" />,
+  tags: (
+    <>
+      <path d="M20 13l-7 7-9-9V4h7l9 9z" />
+      <circle cx="8.5" cy="8.5" r="1" />
+    </>
+  ),
 }
 
 const Icon = ({ name, className = 'size-4' }: { name: IconName; className?: string }) => (
@@ -158,7 +165,7 @@ const timelineDayLabel = (dateKey: string, todayKey: string, tomorrowKey: string
   }).format(date)
 }
 
-const bottomViewIds: View[] = ['inbox', 'today', 'available']
+const bottomViewIds: View[] = ['inbox', 'today', 'timeline']
 
 const pluralTasks = (count: number) => {
   const mod10 = count % 10
@@ -232,12 +239,16 @@ const App = () => {
   const [syncMessage, setSyncMessage] = useState('')
   const [capture, setCapture] = useState('')
   const [captureBusy, setCaptureBusy] = useState(false)
+  const [captureOpen, setCaptureOpen] = useState(false)
+  const [highlightId, setHighlightId] = useState('')
   const [view, setView] = useState<View>('inbox')
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [showEvents, setShowEvents] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [tagsOpen, setTagsOpen] = useState(false)
+  const [tagSheetQuery, setTagSheetQuery] = useState('')
   const [selectedTagId, setSelectedTagId] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [error, setError] = useState('')
@@ -250,6 +261,7 @@ const App = () => {
   const searchRef = useRef<HTMLInputElement>(null)
   const toastCounter = useRef(0)
   const navUnlockTimer = useRef<number | null>(null)
+  const highlightTimer = useRef<number | null>(null)
   const today = localDateKey(new Date(clock))
 
   const tasks = useLiveQuery(async () => {
@@ -316,6 +328,7 @@ const App = () => {
   useEffect(
     () => () => {
       if (navUnlockTimer.current) window.clearTimeout(navUnlockTimer.current)
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current)
     },
     [],
   )
@@ -429,6 +442,14 @@ const App = () => {
     setShowEvents(false)
     setSearchOpen(false)
     setMenuOpen(false)
+    setTagsOpen(false)
+    setTagSheetQuery('')
+    setCaptureOpen(false)
+    setHighlightId('')
+    if (highlightTimer.current) {
+      window.clearTimeout(highlightTimer.current)
+      highlightTimer.current = null
+    }
     setSelectedTagId('')
     setError('')
     setSyncMessage('')
@@ -457,8 +478,18 @@ const App = () => {
     setCaptureBusy(true)
     setError('')
     try {
-      await createTask(workspaceId, title)
+      const task = await createTask(workspaceId, title)
       setCapture('')
+      setCaptureOpen(false)
+      setView('inbox')
+      setSelectedTagId('')
+      setSearch('')
+      setSearchOpen(false)
+      setMenuOpen(false)
+      setTagsOpen(false)
+      setHighlightId(task.id)
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current)
+      highlightTimer.current = window.setTimeout(() => setHighlightId(''), 3000)
       notify('Dodano zadanie')
     } catch (caught) {
       setError(errorMessage(caught))
@@ -483,6 +514,10 @@ const App = () => {
 
   const tagById = new Map(tags.map((tag) => [tag.id, tag]))
   const orderedTags = [...tags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
+  const tagSheetSearch = tagSheetQuery.trim().toLocaleLowerCase('pl')
+  const visibleSheetTags = orderedTags.filter(
+    (tag) => !tagSheetSearch || tag.name.toLocaleLowerCase('pl').includes(tagSheetSearch),
+  )
   const selectedTag = selectedTagId ? tagById.get(selectedTagId) ?? null : null
   const query = normalize(search.trim())
   const expiredDone = (task: LocalTask) => isDoneExpired(task, clock)
@@ -590,19 +625,29 @@ const App = () => {
   const syncState = syncStateFor(online, pending, syncMessage)
   const syncNeedsAttention = syncState !== 'synced'
   const heading = headingFor(query, selectedTag?.name ?? '', view)
-  const menuActive = menuOpen || !bottomViewIds.includes(view) || Boolean(selectedTagId)
+  const tagsActive = tagsOpen || Boolean(selectedTagId)
+  const menuActive = menuOpen || (!bottomViewIds.includes(view) && !selectedTagId)
   const email = pb.authStore.record?.email ?? ''
 
   const navigate = (nextView: View) => {
     setView(nextView)
     setSelectedTagId('')
     setMenuOpen(false)
+    setTagsOpen(false)
+    setCaptureOpen(false)
+    setSearch('')
+    setSearchOpen(false)
   }
 
   const selectTag = (tagId: string) => {
     setSelectedTagId((current) => (current === tagId ? '' : tagId))
     setView('all')
     setMenuOpen(false)
+    setTagsOpen(false)
+    setCaptureOpen(false)
+    setTagSheetQuery('')
+    setSearch('')
+    setSearchOpen(false)
   }
 
   const closeMobileSearch = () => {
@@ -629,15 +674,18 @@ const App = () => {
       task.status !== 'open' ||
       task.priority === 'high' ||
       (task.kind ?? 'task') === 'event'
+    const highlighted = task.id === highlightId
+    let cardSurface = 'border-line bg-panel'
+    if (task.status === 'done') cardSurface = 'border-line bg-paper/50'
+    if (highlighted) cardSurface = 'border-accent/60 bg-accent-soft/60 ring-1 ring-accent/25'
     return (
       <li key={task.id}>
         <button
           type="button"
           data-status={task.status}
+          data-highlighted={highlighted ? 'true' : undefined}
           onClick={() => setSelectedId(task.id)}
-          className={`group flex min-h-11 w-full items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm md:min-h-0 md:gap-3 md:rounded-2xl md:px-4 md:py-3.5 ${
-            task.status === 'done' ? 'bg-paper/50' : 'bg-panel'
-          }`}
+          className={`group flex min-h-11 w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm md:min-h-0 md:gap-3 md:rounded-2xl md:px-4 md:py-3.5 ${cardSurface}`}
         >
           <span className="min-w-0 flex-1">
             <span
@@ -891,7 +939,7 @@ const App = () => {
 
           <form
             onSubmit={handleCapture}
-            className="mt-1 flex items-center gap-2 rounded-2xl border border-line bg-panel p-1 shadow-[0_2px_10px_rgba(28,25,23,0.04)] md:mt-4 md:p-1.5"
+            className="mt-1 hidden items-center gap-2 rounded-2xl border border-line bg-panel p-1 shadow-[0_2px_10px_rgba(28,25,23,0.04)] md:mt-4 md:flex md:p-1.5"
           >
             <input
               value={capture}
@@ -1076,35 +1124,6 @@ const App = () => {
                 </div>
               </section>
 
-              <section>
-                <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
-                  Tagi {orderedTags.length > 0 ? `(${orderedTags.length})` : ''}
-                </p>
-                <div className="space-y-0.5">
-                  {orderedTags.map((tag) => {
-                    const tone = tagTone(tag.name)
-                    const active = selectedTagId === tag.id
-                    return (
-                      <button
-                        key={tag.id}
-                        type="button"
-                        onClick={() => selectTag(tag.id)}
-                        className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition ${
-                          active ? 'bg-accent-soft text-accent' : 'text-ink hover:bg-paper'
-                        }`}
-                      >
-                        <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
-                        <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                        <span className="text-xs tabular-nums text-muted">{tagCounts.get(tag.id) ?? 0}</span>
-                      </button>
-                    )
-                  })}
-                  {orderedTags.length === 0 ? (
-                    <p className="px-2.5 py-2 text-xs text-muted">Brak tagów. Dodasz je w edytorze zadania.</p>
-                  ) : null}
-                </div>
-              </section>
-
               <section className="rounded-2xl border border-line bg-paper/50 p-3">
                 <p className="truncate text-xs font-medium text-ink">{email}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -1136,15 +1155,121 @@ const App = () => {
         </div>
       ) : null}
 
+      {tagsOpen ? (
+        <div className="fixed inset-0 z-40 md:hidden" data-testid="mobile-tags">
+          <button
+            type="button"
+            aria-label="Zamknij tagi"
+            onClick={() => setTagsOpen(false)}
+            className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-3xl border-t border-line bg-panel px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
+            <div className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-line" />
+            <div className="mb-3 flex shrink-0 items-center justify-between">
+              <h2 className="text-base font-semibold">Tagi {orderedTags.length > 0 ? `(${orderedTags.length})` : ''}</h2>
+              <button
+                type="button"
+                aria-label="Zamknij tagi"
+                onClick={() => setTagsOpen(false)}
+                className="grid size-9 place-items-center rounded-xl text-muted transition hover:bg-paper hover:text-ink"
+              >
+                <Icon name="close" className="size-4" />
+              </button>
+            </div>
+            <input
+              value={tagSheetQuery}
+              onChange={(event) => setTagSheetQuery(event.target.value)}
+              placeholder="Szukaj tagu..."
+              aria-label="Szukaj tagu w menu"
+              className="mb-3 w-full shrink-0 rounded-xl border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-muted/70 focus:border-accent"
+            />
+            <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-1">
+              {visibleSheetTags.map((tag) => {
+                const tone = tagTone(tag.name)
+                const active = selectedTagId === tag.id
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => selectTag(tag.id)}
+                    className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition ${
+                      active ? 'bg-accent-soft text-accent' : 'text-ink hover:bg-paper'
+                    }`}
+                  >
+                    <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
+                    <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                    <span className="text-xs tabular-nums text-muted">{tagCounts.get(tag.id) ?? 0}</span>
+                  </button>
+                )
+              })}
+              {visibleSheetTags.length === 0 ? (
+                <p className="px-2.5 py-6 text-center text-sm text-muted">
+                  {orderedTags.length === 0 ? 'Brak tagów.' : 'Brak pasujących tagów.'}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {captureOpen ? (
+        <div className="fixed inset-0 z-40 md:hidden" data-testid="mobile-capture" role="dialog" aria-modal="true" aria-label="Nowe zadanie">
+          <button
+            type="button"
+            aria-label="Zamknij dodawanie"
+            onClick={() => setCaptureOpen(false)}
+            className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
+          />
+          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-line bg-panel px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
+            <form onSubmit={handleCapture} className="flex items-center gap-2 rounded-2xl border border-line bg-paper p-1">
+              <input
+                id="mobile-capture-input"
+                value={capture}
+                onChange={(event) => setCapture(event.target.value)}
+                placeholder="Co masz do zrobienia?"
+                aria-label="Nowe zadanie w Inboxie"
+                enterKeyHint="done"
+                autoFocus
+                disabled={!workspaceId}
+                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-muted/70 disabled:opacity-50"
+              />
+              <button
+                type="submit"
+                disabled={captureBusy || !capture.trim() || !workspaceId}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Icon name="plus" className="size-4" />
+                Dodaj
+              </button>
+            </form>
+            {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
+          </div>
+        </div>
+      ) : null}
+
+      <button
+        type="button"
+        aria-label="Dodaj zadanie"
+        onClick={() => {
+          setCaptureOpen(true)
+          setMenuOpen(false)
+          setTagsOpen(false)
+        }}
+        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 grid size-14 place-items-center rounded-full bg-accent text-white shadow-lg shadow-accent/25 transition hover:bg-accent-hover md:hidden"
+      >
+        <Icon name="plus" className="size-6" />
+      </button>
+
       <nav
         className={`fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${
           navLocked ? 'pointer-events-none' : ''
         }`}
         aria-label="Nawigacja"
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {bottomTabs.map((tab) => {
-            const active = view === tab.id && !selectedTagId && !menuOpen
+            const active = view === tab.id && !selectedTagId && !menuOpen && !tagsOpen
             return (
               <button
                 key={tab.id}
@@ -1156,7 +1281,7 @@ const App = () => {
               >
                 <Icon name={viewIcons[tab.id]} className="size-5" />
                 <span className="flex items-center gap-1">
-                  {tab.id === 'available' ? 'Dostępne' : tab.label}
+                  {tab.label}
                   {tab.count > 0 ? <span className="text-[9px] tabular-nums opacity-70">{tab.count}</span> : null}
                 </span>
               </button>
@@ -1164,7 +1289,28 @@ const App = () => {
           })}
           <button
             type="button"
-            onClick={() => setMenuOpen(true)}
+            onClick={() => {
+              setTagsOpen(true)
+              setMenuOpen(false)
+              setCaptureOpen(false)
+            }}
+            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition ${
+              tagsActive ? 'text-accent' : 'text-muted'
+            }`}
+          >
+            <Icon name="tags" className="size-5" />
+            <span className="flex items-center gap-1">
+              Tagi
+              {orderedTags.length > 0 ? <span className="text-[9px] tabular-nums opacity-70">{orderedTags.length}</span> : null}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(true)
+              setTagsOpen(false)
+              setCaptureOpen(false)
+            }}
             className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition ${
               menuActive ? 'text-accent' : 'text-muted'
             }`}

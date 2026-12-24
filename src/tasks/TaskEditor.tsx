@@ -78,7 +78,8 @@ const toLocalInput = (value: string) => {
 
 const fromDateInput = (value: string) => {
   if (!value) return ''
-  return new Date(`${value}T00:00:00.000Z`).toISOString()
+  const date = new Date(`${value}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString()
 }
 
 const fromLocalInput = (value: string) => {
@@ -180,6 +181,11 @@ const dateHistoryValue = (value: unknown) => {
   return text ? formatLocalDateTime(text) : 'brak'
 }
 
+const dueHistoryValue = (value: unknown) => {
+  const text = snapshotText(value)
+  return text ? formatLocalDate(text) : 'brak'
+}
+
 const availableHistoryValue = (value: unknown) => {
   const text = snapshotText(value)
   return text ? formatLocalDate(text) : 'brak'
@@ -220,7 +226,7 @@ const eventChanges = (event: LocalEvent, tags: LocalTag[]): EventChange[] => {
     { key: 'inbox', label: 'Inbox', format: booleanHistoryValue },
     { key: 'in_today', label: 'Today', format: booleanHistoryValue },
     { key: 'available_from', label: 'Dostępne od', format: availableHistoryValue },
-    { key: 'due_at', label: 'Termin', format: dateHistoryValue },
+    { key: 'due_at', label: 'Termin', format: dueHistoryValue },
     { key: 'reminder_at', label: 'Przypomnienie', format: dateHistoryValue },
     {
       key: 'reminder_repeat_minutes',
@@ -323,7 +329,7 @@ const TaskEditor = ({
   const [inToday, setInToday] = useState(task.in_today)
   const [selectedTags, setSelectedTags] = useState<string[]>(task.tags ?? [])
   const [availableFrom, setAvailableFrom] = useState(toDateInput(task.available_from))
-  const [dueAt, setDueAt] = useState(toLocalInput(task.due_at))
+  const [dueAt, setDueAt] = useState(toDateInput(task.due_at))
   const [reminderAt, setReminderAt] = useState(toLocalInput(task.reminder_at))
   const [reminderRepeat, setReminderRepeat] = useState(
     String(task.reminder_repeat_minutes > 0 ? task.reminder_repeat_minutes : ''),
@@ -474,7 +480,7 @@ const TaskEditor = ({
         in_today: inToday,
         tags: selectedTags,
         available_from: fromDateInput(availableFrom),
-        due_at: fromLocalInput(dueAt),
+        due_at: fromDateInput(dueAt),
         reminder_at: fromLocalInput(reminderAt),
         reminder_repeat_minutes: repeatValue,
         recurrence_kind: recurrenceKind,
@@ -709,7 +715,7 @@ const TaskEditor = ({
                     </label>
                     <input
                       id="task-due-at"
-                      type="datetime-local"
+                      type="date"
                       value={dueAt}
                       onChange={(event) => setDueAt(event.target.value)}
                       className={fieldClass}
