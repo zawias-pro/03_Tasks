@@ -6,7 +6,7 @@ Keep the task interface usable on desktop and phones, with tags visible as first
 ## Requirements
 
 ### Requirement: Desktop sidebar and mobile navigation
-On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the fixed view navigation with counts, the tag list with counts and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and compact search and menu controls, the bottom bar SHALL expose Inbox, Today, Dostępne and Menu, and the Menu sheet SHALL expose Terminy, Wszystkie, Usunięte, the tag list, push and sign-out.
+On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the fixed view navigation with counts, the tag list with counts and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and compact search and menu controls, the bottom bar SHALL expose Inbox, Today, Dostępne and Menu, and the Menu sheet SHALL expose Timeline, Wszystkie, Usunięte, the tag list, push and sign-out.
 
 #### Scenario: Desktop has sidebar
 - **WHEN** the app is open at a desktop width
@@ -28,7 +28,7 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, and its card background SHALL be visually subdued compared with active tasks. Its status dot and the word Zrobione SHALL remain readable.
 
 #### Scenario: Done task in a list
-- **WHEN** a task with status done is shown in Wszystkie, Today or search results with Pokaż zrobione checked
+- **WHEN** a task with status done is shown in Wszystkie, Today, Timeline or search results with Pokaż zrobione checked
 - **THEN** its title is struck through and muted and the card does not look like an active task
 
 #### Scenario: Active task stays prominent

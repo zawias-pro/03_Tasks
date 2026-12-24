@@ -24,6 +24,10 @@ onRecordCreateRequest((e) => {
     if (record.getString("status") !== "done" && record.getString("resolution")) {
       throw new BadRequestError("Resolution jest dozwolone tylko przy statusie done.");
     }
+    if (record.getString("status") === "done" && !record.getString("completed_at")) {
+      record.set("completed_at", new Date().toISOString());
+    }
+    if (record.getString("status") !== "done") record.set("completed_at", "");
   }
 
   if (collectionName === "task_relations") {
@@ -113,6 +117,7 @@ onRecordCreateRequest((e) => {
         recurrence_weekdays: r.get("recurrence_weekdays") || [],
         recurrence_day: r.getInt("recurrence_day"),
         recurrence_anchor: r.getString("recurrence_anchor"),
+        completed_at: r.getString("completed_at"),
         deleted_at: r.getString("deleted_at"),
       };
     }
@@ -209,6 +214,15 @@ onRecordUpdateRequest((e) => {
     if (record.getString("status") !== "done" && record.getString("resolution")) {
       throw new BadRequestError("Resolution jest dozwolone tylko przy statusie done.");
     }
+    const wasDone = original.getString("status") === "done";
+    const isDone = record.getString("status") === "done";
+    if (!wasDone && isDone && !record.getString("completed_at")) {
+      record.set("completed_at", new Date().toISOString());
+    }
+    if (!isDone) record.set("completed_at", "");
+    if (wasDone && isDone && !record.getString("completed_at")) {
+      record.set("completed_at", original.getString("completed_at"));
+    }
   }
 
   const snapshot = (r) => {
@@ -235,6 +249,7 @@ onRecordUpdateRequest((e) => {
         recurrence_weekdays: r.get("recurrence_weekdays") || [],
         recurrence_day: r.getInt("recurrence_day"),
         recurrence_anchor: r.getString("recurrence_anchor"),
+        completed_at: r.getString("completed_at"),
         deleted_at: r.getString("deleted_at"),
       };
     }
@@ -487,6 +502,7 @@ onRecordDeleteRequest((e) => {
         recurrence_weekdays: r.get("recurrence_weekdays") || [],
         recurrence_day: r.getInt("recurrence_day"),
         recurrence_anchor: r.getString("recurrence_anchor"),
+        completed_at: r.getString("completed_at"),
         deleted_at: r.getString("deleted_at"),
       };
     }

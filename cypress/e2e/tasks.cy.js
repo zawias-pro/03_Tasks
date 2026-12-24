@@ -30,6 +30,19 @@ describe('03_Tasks E2E', () => {
     cy.get('header [data-sync-state="synced"]', { timeout: 15000 }).should('exist')
   }
 
+  const localDateKey = (offsetDays) => {
+    const date = new Date()
+    date.setDate(date.getDate() + offsetDays)
+    const pad = (value) => String(value).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  }
+
+  const setDateInput = (input, value) => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
   it('capture, edit, tags, comments, follow-up, history, delete and restore', () => {
     cy.on('window:confirm', () => true)
     const title = unique('E2E inbox')
@@ -92,7 +105,7 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', 'Today').click()
     cy.contains('button', edited).should('be.visible')
 
-    cy.contains('button', 'Terminy').click()
+    cy.contains('button', 'Timeline').click()
     cy.get('input[placeholder="Szukaj zadań..."]').type(edited)
     cy.contains('button', edited).should('not.exist')
     cy.contains('label', 'Pokaż zrobione').find('input').check()
@@ -166,6 +179,46 @@ describe('03_Tasks E2E', () => {
     openTab('Aktywność')
     cy.contains('Termin:').should('be.visible')
     cy.contains('2026-12-31 00:30').should('be.visible')
+  })
+
+  it('groups timeline into overdue, today, tomorrow and later dates', () => {
+    const overdueTitle = unique('Timeline overdue')
+    const todayTitle = unique('Timeline today')
+    const tomorrowTitle = unique('Timeline tomorrow')
+    const dueDates = [
+      [overdueTitle, localDateKey(-1)],
+      [todayTitle, localDateKey(0)],
+      [tomorrowTitle, localDateKey(1)],
+    ]
+    login()
+    for (const [title, date] of dueDates) {
+      capture(title)
+      openTask(title)
+      openTab('Terminy')
+      cy.contains('label', 'Termin').find('input').then(($el) => {
+        setDateInput($el[0], `${date}T09:00`)
+      })
+      cy.get('[role="dialog"] button[type="submit"]').click()
+      cy.get('[role="dialog"]').should('not.exist')
+    }
+    cy.contains('button', 'Timeline').click()
+    cy.get('section[data-timeline-group] h2').then(($headings) => {
+      const labels = [...$headings].map((heading) => heading.textContent.trim())
+      expect(labels.slice(0, 3)).to.deep.equal(['Po terminie', 'Dziś', 'Jutro'])
+    })
+    cy.get('section[data-timeline-group="overdue"]').should('contain', overdueTitle)
+    cy.contains('section[data-timeline-group]', 'Dziś').should('contain', todayTitle)
+    cy.contains('section[data-timeline-group]', 'Jutro').should('contain', tomorrowTitle)
+
+    cy.contains('button', todayTitle).click()
+    cy.contains('label', 'Status').find('select').select('done')
+    cy.contains('label', 'Resolution').find('select').select('completed')
+    cy.get('[role="dialog"] button[type="submit"]').click()
+    cy.get('[role="dialog"]').should('not.exist')
+    cy.contains('section[data-timeline-group]', 'Dziś')
+      .contains('button', todayTitle)
+      .find('.line-through')
+      .should('contain', todayTitle)
   })
 
   it('keeps the phone layout simple with bottom navigation and a menu', () => {

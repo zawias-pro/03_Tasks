@@ -29,6 +29,7 @@ const newTask = (workspace: string, title: string): LocalTask => {
     recurrence_weekdays: [],
     recurrence_day: 0,
     recurrence_anchor: '',
+    completed_at: '',
     deleted_at: '',
     created: now,
     updated: now,
@@ -49,7 +50,13 @@ const updateTask = async (id: string, changes: Partial<LocalTask>) => {
   await db.transaction('rw', db.tasks, db.outbox, async () => {
     const current = await db.tasks.get(id)
     if (!current) throw new Error('Zadanie nie istnieje lokalnie.')
-    updated = { ...current, ...changes, updated: nowIso() }
+    const stamp = nowIso()
+    const nextChanges: Partial<LocalTask> = { ...changes }
+    if (changes.status !== undefined) {
+      if (changes.status === 'done' && current.status !== 'done') nextChanges.completed_at = stamp
+      else if (changes.status !== 'done') nextChanges.completed_at = ''
+    }
+    updated = { ...current, ...nextChanges, updated: stamp }
     await db.tasks.put(updated)
     await enqueue('tasks', 'update', updated.id, updated)
   })

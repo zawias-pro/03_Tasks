@@ -6,7 +6,7 @@ Define a task's fields, allowed states, tags, relations, manual focus flags and 
 ## Requirements
 
 ### Requirement: Task fields and ownership
-Every task SHALL have an id, workspace, title, description, status, resolution, inbox flag, today flag, priority, tag ids, available_from, due_at, reminder fields, recurrence fields, deleted_at, created and updated timestamps. A task SHALL belong to exactly one workspace, and its title SHALL be non-empty after trimming.
+Every task SHALL have an id, workspace, title, description, status, resolution, inbox flag, today flag, priority, tag ids, available_from, due_at, reminder fields, recurrence fields, completed_at, deleted_at, created and updated timestamps. A task SHALL belong to exactly one workspace, and its title SHALL be non-empty after trimming.
 
 #### Scenario: Quick capture creates an open Inbox task
 - **WHEN** the user captures a trimmed title
@@ -30,6 +30,25 @@ A task status SHALL be one of open, in_progress or done. A done task SHALL carry
 #### Scenario: Relation does not alter status
 - **WHEN** a task is marked as blocked by another task or follows another task
 - **THEN** its status remains unchanged
+
+### Requirement: Completion timestamp
+A task entering status done SHALL store completed_at as a UTC timestamp and a task leaving status done SHALL clear completed_at. Editing an already done task without leaving done SHALL preserve its completed_at. A done task without a valid completed_at SHALL be treated as an old closed task rather than a recently closed one. The server SHALL fill completed_at when a done write has none and SHALL clear it when status leaves done.
+
+#### Scenario: Completing sets completion time
+- **WHEN** an open or in-progress task is saved as done
+- **THEN** completed_at is a UTC timestamp and the task remains visible in active lists for 24 hours
+
+#### Scenario: Reopening clears completion time
+- **WHEN** a done task is changed back to open or in_progress
+- **THEN** completed_at is cleared and the task is active again
+
+#### Scenario: Editing a done task preserves completion time
+- **WHEN** the user edits the description or title of a task that is already done
+- **THEN** completed_at is unchanged
+
+#### Scenario: API completion writes timestamp
+- **WHEN** a client sends a done status without completed_at through the API
+- **THEN** the stored task receives a UTC completed_at timestamp
 
 ### Requirement: Priority
 A task priority SHALL be normal or high, defaulting to normal.

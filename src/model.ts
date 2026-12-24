@@ -28,6 +28,7 @@ export type LocalTask = {
   recurrence_weekdays: string[]
   recurrence_day: number
   recurrence_anchor: string
+  completed_at: string
   deleted_at: string
   created: string
   updated: string

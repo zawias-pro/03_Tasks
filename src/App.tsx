@@ -2,9 +2,10 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LoginForm } from './auth/LoginForm.tsx'
 import { db } from './db.ts'
-import { localDateKey, todayLocalKey } from './lib/dates.ts'
+import { localDateKey } from './lib/dates.ts'
 import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
+import { isDoneExpired } from './lib/visibility.ts'
 import { prepareWorkspace } from './lib/workspace.ts'
 import type { LocalTag, LocalTask } from './model.ts'
 import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
@@ -15,7 +16,7 @@ import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/loc
 import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
 import { statusDot, statusLabel, tagTone } from './ui.ts'
 
-type View = 'inbox' | 'today' | 'available' | 'terms' | 'all' | 'deleted'
+type View = 'inbox' | 'today' | 'available' | 'timeline' | 'all' | 'deleted'
 type IconName =
   | 'inbox'
   | 'today'
@@ -122,7 +123,7 @@ const viewLabels: Record<View, string> = {
   inbox: 'Inbox',
   today: 'Today',
   available: 'Dostępne teraz',
-  terms: 'Terminy',
+  timeline: 'Timeline',
   all: 'Wszystkie zadania',
   deleted: 'Usunięte',
 }
@@ -137,9 +138,22 @@ const viewIcons: Record<View, IconName> = {
   inbox: 'inbox',
   today: 'today',
   available: 'available',
-  terms: 'terms',
+  timeline: 'terms',
   all: 'all',
   deleted: 'deleted',
+}
+
+const timelineDayLabel = (dateKey: string, todayKey: string, tomorrowKey: string) => {
+  if (dateKey < todayKey) return 'Po terminie'
+  if (dateKey === todayKey) return 'Dziś'
+  if (dateKey === tomorrowKey) return 'Jutro'
+  const date = new Date(`${dateKey}T00:00:00`)
+  return new Intl.DateTimeFormat('pl-PL', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(dateKey.slice(0, 4) === todayKey.slice(0, 4) ? {} : { year: 'numeric' }),
+  }).format(date)
 }
 
 const bottomViewIds: View[] = ['inbox', 'today', 'available']
@@ -218,13 +232,13 @@ const App = () => {
   const [captureBusy, setCaptureBusy] = useState(false)
   const [view, setView] = useState<View>('inbox')
   const [search, setSearch] = useState('')
-  const [showDoneInSearch, setShowDoneInSearch] = useState(false)
+  const [showDone, setShowDone] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [selectedTagId, setSelectedTagId] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [error, setError] = useState('')
-  const [today] = useState(todayLocalKey)
+  const [clock, setClock] = useState(() => Date.now())
   const [pushReady, setPushReady] = useState(false)
   const [pushAvailable, setPushAvailable] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
@@ -233,6 +247,7 @@ const App = () => {
   const searchRef = useRef<HTMLInputElement>(null)
   const toastCounter = useRef(0)
   const navUnlockTimer = useRef<number | null>(null)
+  const today = localDateKey(new Date(clock))
 
   const tasks = useLiveQuery(async () => {
     if (!workspaceId) return []
@@ -301,6 +316,11 @@ const App = () => {
     },
     [],
   )
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 60000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -402,7 +422,7 @@ const App = () => {
     setWorkspaceId('')
     setSelectedId('')
     setSearch('')
-    setShowDoneInSearch(false)
+    setShowDone(false)
     setSearchOpen(false)
     setMenuOpen(false)
     setSelectedTagId('')
@@ -460,24 +480,30 @@ const App = () => {
   const tagById = new Map(tags.map((tag) => [tag.id, tag]))
   const orderedTags = [...tags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
   const selectedTag = selectedTagId ? tagById.get(selectedTagId) ?? null : null
+  const query = normalize(search.trim())
+  const expiredDone = (task: LocalTask) => isDoneExpired(task, clock)
   const tagCounts = new Map<string, number>()
   for (const task of tasks) {
     if (task.deleted_at) continue
+    if (!showDone && expiredDone(task)) continue
     for (const tagId of new Set(task.tags ?? [])) {
       tagCounts.set(tagId, (tagCounts.get(tagId) ?? 0) + 1)
     }
   }
 
-  const inboxCount = tasks.filter((task) => task.inbox && !task.deleted_at).length
-  const todayCount = tasks.filter((task) => task.in_today && !task.deleted_at).length
+  const inboxCount = tasks.filter((task) => !task.deleted_at && !expiredDone(task) && task.inbox).length
+  const todayCount = tasks.filter((task) => !task.deleted_at && !expiredDone(task) && task.in_today).length
   const availableCount = tasks.filter(
-    (task) => !task.deleted_at && task.status !== 'done' && task.available_from && localDateKey(task.available_from) <= today,
+    (task) => !task.deleted_at && !expiredDone(task) && task.available_from && localDateKey(task.available_from) <= today,
   ).length
-  const termsCount = tasks.filter((task) => !task.deleted_at && task.status !== 'done' && task.due_at).length
-  const allCount = tasks.filter((task) => !task.deleted_at).length
+  const timelineCount = tasks.filter(
+    (task) => !task.deleted_at && !expiredDone(task) && Boolean(task.due_at),
+  ).length
+  const allCount = tasks.filter(
+    (task) => !task.deleted_at && (showDone || !expiredDone(task)),
+  ).length
   const deletedCount = tasks.filter((task) => Boolean(task.deleted_at)).length
 
-  const query = normalize(search.trim())
   const matchesQuery = (task: LocalTask) => {
     if (!query) return true
     const tagText = (task.tags ?? []).map((tagId) => tagById.get(tagId)?.name ?? '')
@@ -487,26 +513,61 @@ const App = () => {
   const visibleTasks = tasks.filter((task) => {
     if (query) {
       if (task.deleted_at) return false
-      if (task.status === 'done' && !showDoneInSearch) return false
+      if (task.status === 'done' && !showDone) return false
       return matchesQuery(task)
     }
     if (selectedTagId && !(task.tags ?? []).includes(selectedTagId)) return false
     if (view === 'deleted') return Boolean(task.deleted_at)
     if (task.deleted_at) return false
+    if (view === 'all') {
+      if (!showDone && expiredDone(task)) return false
+    } else if (expiredDone(task)) {
+      return false
+    }
     if (view === 'inbox') return task.inbox
     if (view === 'today') return task.in_today
     if (view === 'available') {
-      return task.status !== 'done' && Boolean(task.available_from) && localDateKey(task.available_from) <= today
+      return Boolean(task.available_from) && localDateKey(task.available_from) <= today
     }
-    if (view === 'terms') return task.status !== 'done' && Boolean(task.due_at)
+    if (view === 'timeline') return Boolean(task.due_at)
     return true
   })
+
+  const tomorrowDate = new Date(`${today}T00:00:00`)
+  tomorrowDate.setDate(tomorrowDate.getDate() + 1)
+  const tomorrow = localDateKey(tomorrowDate)
+  const timelineGroups: Array<{ key: string; label: string; tasks: LocalTask[] }> = []
+  const showTimeline = view === 'timeline' && !query
+  if (showTimeline) {
+    const sorted = [...visibleTasks].sort(
+      (left, right) => left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pl'),
+    )
+    for (const task of sorted) {
+      const dayKey = localDateKey(task.due_at)
+      const groupKey = dayKey < today ? 'overdue' : dayKey
+      let group = timelineGroups.find((item) => item.key === groupKey)
+      if (!group) {
+        group = {
+          key: groupKey,
+          label: groupKey === 'overdue' ? 'Po terminie' : timelineDayLabel(groupKey, today, tomorrow),
+          tasks: [],
+        }
+        timelineGroups.push(group)
+      }
+      group.tasks.push(task)
+    }
+  }
+  const timelineHeadingClass = (groupKey: string) => {
+    if (groupKey === 'overdue') return 'text-danger'
+    if (groupKey === today) return 'text-accent'
+    return 'text-muted'
+  }
 
   const tabs: Array<{ id: View; label: string; count: number }> = [
     { id: 'inbox', label: 'Inbox', count: inboxCount },
     { id: 'today', label: 'Today', count: todayCount },
     { id: 'available', label: 'Dostępne teraz', count: availableCount },
-    { id: 'terms', label: 'Terminy', count: termsCount },
+    { id: 'timeline', label: 'Timeline', count: timelineCount },
     { id: 'all', label: 'Wszystkie', count: allCount },
     { id: 'deleted', label: 'Usunięte', count: deletedCount },
   ]
@@ -541,6 +602,77 @@ const App = () => {
     setNavLocked(true)
     if (navUnlockTimer.current) window.clearTimeout(navUnlockTimer.current)
     navUnlockTimer.current = window.setTimeout(() => setNavLocked(false), 400)
+  }
+
+  const renderTaskCard = (task: LocalTask) => {
+    const taskTags = (task.tags ?? [])
+      .map((tagId) => tagById.get(tagId))
+      .filter((tag): tag is LocalTag => Boolean(tag))
+    const dueDate = task.due_at ? localDateKey(task.due_at) : ''
+    const dueState = dueStateFor(dueDate, task.status, today)
+    const hasMeta = Boolean(dueDate) || taskTags.length > 0 || task.status !== 'open' || task.priority === 'high'
+    return (
+      <li key={task.id}>
+        <button
+          type="button"
+          data-status={task.status}
+          onClick={() => setSelectedId(task.id)}
+          className={`group flex w-full items-start gap-3 rounded-2xl border border-line px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm ${
+            task.status === 'done' ? 'bg-paper/50' : 'bg-panel'
+          }`}
+        >
+          <span className="min-w-0 flex-1">
+            <span
+              className={`block min-w-0 break-words text-[15px] font-medium leading-snug transition group-hover:text-accent ${
+                task.status === 'done' ? 'text-muted line-through decoration-muted/70' : 'text-ink'
+              }`}
+            >
+              {task.title}
+            </span>
+            {hasMeta ? (
+              <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                {task.status !== 'open' ? (
+                  <span className="inline-flex items-center gap-1.5 text-[12px] text-ink/80">
+                    <span className={`size-2 rounded-full ${statusDot(task.status)}`} />
+                    {statusLabel(task.status)}
+                  </span>
+                ) : null}
+                {dueDate ? (
+                  <span
+                    title={dueDate}
+                    className={`inline-flex items-center gap-1 text-[12px] ${dueStateClasses[dueState]}`}
+                  >
+                    <Icon name="terms" className="size-3.5" />
+                    {dueDateLabel(dueDate, dueState)}
+                  </span>
+                ) : null}
+                {task.priority === 'high' ? (
+                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-accent">
+                    <Icon name="flag" className="size-3.5" />
+                    Ważne
+                  </span>
+                ) : null}
+                {taskTags.slice(0, 3).map((tag) => {
+                  const tone = tagTone(tag.name)
+                  return (
+                    <span
+                      key={tag.id}
+                      className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[12px] font-medium text-ink/80"
+                    >
+                      <span className={`size-1.5 rounded-full ${tone.dot}`} />
+                      #{tag.name}
+                    </span>
+                  )
+                })}
+                {taskTags.length > 3 ? (
+                  <span className="text-[12px] text-muted">+{taskTags.length - 3}</span>
+                ) : null}
+              </span>
+            ) : null}
+          </span>
+        </button>
+      </li>
+    )
   }
 
   return (
@@ -766,8 +898,8 @@ const App = () => {
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
                 <input
                   type="checkbox"
-                  checked={showDoneInSearch}
-                  onChange={(event) => setShowDoneInSearch(event.target.checked)}
+                  checked={showDone}
+                  onChange={(event) => setShowDone(event.target.checked)}
                   className="size-3.5 accent-[#c96f2e]"
                 />
                 Pokaż zrobione
@@ -789,85 +921,55 @@ const App = () => {
             </div>
           ) : null}
 
-          <ul className="mt-4 space-y-2">
-            {visibleTasks.map((task) => {
-              const taskTags = (task.tags ?? [])
-                .map((tagId) => tagById.get(tagId))
-                .filter((tag): tag is LocalTag => Boolean(tag))
-              const dueDate = task.due_at ? localDateKey(task.due_at) : ''
-              const dueState = dueStateFor(dueDate, task.status, today)
-              const hasMeta = Boolean(dueDate) || taskTags.length > 0 || task.status !== 'open' || task.priority === 'high'
-              return (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    data-status={task.status}
-                    onClick={() => setSelectedId(task.id)}
-                    className={`group flex w-full items-start gap-3 rounded-2xl border border-line px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm ${
-                      task.status === 'done' ? 'bg-paper/50' : 'bg-panel'
-                    }`}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={`block min-w-0 break-words text-[15px] font-medium leading-snug transition group-hover:text-accent ${
-                          task.status === 'done'
-                            ? 'text-muted line-through decoration-muted/70'
-                            : 'text-ink'
-                        }`}
-                      >
-                        {task.title}
-                      </span>
-                      {hasMeta ? (
-                        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                          {task.status !== 'open' ? (
-                            <span className="inline-flex items-center gap-1.5 text-[12px] text-ink/80">
-                              <span className={`size-2 rounded-full ${statusDot(task.status)}`} />
-                              {statusLabel(task.status)}
-                            </span>
-                          ) : null}
-                          {dueDate ? (
-                            <span
-                              title={dueDate}
-                              className={`inline-flex items-center gap-1 text-[12px] ${dueStateClasses[dueState]}`}
-                            >
-                              <Icon name="terms" className="size-3.5" />
-                              {dueDateLabel(dueDate, dueState)}
-                            </span>
-                          ) : null}
-                          {task.priority === 'high' ? (
-                            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-accent">
-                              <Icon name="flag" className="size-3.5" />
-                              Ważne
-                            </span>
-                          ) : null}
-                          {taskTags.slice(0, 3).map((tag) => {
-                            const tone = tagTone(tag.name)
-                            return (
-                              <span
-                                key={tag.id}
-                                className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[12px] font-medium text-ink/80"
-                              >
-                                <span className={`size-1.5 rounded-full ${tone.dot}`} />
-                                #{tag.name}
-                              </span>
-                            )
-                          })}
-                          {taskTags.length > 3 ? (
-                            <span className="text-[12px] text-muted">+{taskTags.length - 3}</span>
-                          ) : null}
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
+          {!query && view === 'all' ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>Zrobione znikają po 24 godzinach</span>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                <input
+                  type="checkbox"
+                  checked={showDone}
+                  onChange={(event) => setShowDone(event.target.checked)}
+                  className="size-3.5 accent-[#c96f2e]"
+                />
+                Pokaż zrobione
+              </label>
+            </div>
+          ) : null}
+
+          {showTimeline && timelineGroups.length > 0 ? (
+            <div className="mt-4 space-y-6">
+              {timelineGroups.map((group) => (
+                <section key={group.key} data-timeline-group={group.key}>
+                  <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                    <h2
+                      className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${timelineHeadingClass(group.key)}`}
+                    >
+                      {group.label}
+                    </h2>
+                    <span className="text-[11px] tabular-nums text-muted">{group.tasks.length}</span>
+                  </div>
+                  <ul className="space-y-2">{group.tasks.map(renderTaskCard)}</ul>
+                </section>
+              ))}
+            </div>
+          ) : null}
+
+          {showTimeline && timelineGroups.length === 0 ? (
+            <p className="mt-4 rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-10 text-center text-sm text-muted">
+              Brak zaplanowanych zadań.
+            </p>
+          ) : null}
+
+          {!showTimeline ? (
+            <ul className="mt-4 space-y-2">
+              {visibleTasks.map(renderTaskCard)}
+              {visibleTasks.length === 0 ? (
+                <li className="rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-10 text-center text-sm text-muted">
+                  {view === 'deleted' ? 'Brak usuniętych zadań.' : 'Brak zadań w tym widoku.'}
                 </li>
-              )
-            })}
-            {visibleTasks.length === 0 ? (
-              <li className="rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-10 text-center text-sm text-muted">
-                {view === 'deleted' ? 'Brak usuniętych zadań.' : 'Brak zadań w tym widoku.'}
-              </li>
-            ) : null}
-          </ul>
+              ) : null}
+            </ul>
+          ) : null}
         </main>
       </div>
 

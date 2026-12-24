@@ -57,6 +57,23 @@ class TasksDatabase extends Dexie {
             delete item.taskId
           })
       })
+    this.version(4)
+      .stores({
+        tasks: 'id, workspace, inbox, status, deleted_at, updated',
+        tags: 'id, workspace, name',
+        relations: 'id, workspace, from_task, to_task',
+        comments: 'id, workspace, task, created',
+        events: 'id, workspace, entity, entity_id, created',
+        outbox: '++seq, collection, entityId, operation',
+      })
+      .upgrade(async (transaction) => {
+        await transaction
+          .table<LocalTask>('tasks')
+          .toCollection()
+          .modify((task) => {
+            if (typeof task.completed_at !== 'string') task.completed_at = ''
+          })
+      })
   }
 }
 

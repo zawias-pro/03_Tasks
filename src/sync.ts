@@ -74,6 +74,7 @@ const normalizeRemote = (record: RecordModel): LocalTask => {
     recurrence_weekdays: list(raw.recurrence_weekdays),
     recurrence_day: num(raw.recurrence_day),
     recurrence_anchor: str(raw.recurrence_anchor),
+    completed_at: str(raw.completed_at),
     deleted_at: str(raw.deleted_at),
     created: str(raw.created),
     updated: str(raw.updated),
@@ -152,6 +153,7 @@ const editFields = (task: LocalTask) => ({
   recurrence_weekdays: task.recurrence_weekdays,
   recurrence_day: task.recurrence_day,
   recurrence_anchor: task.recurrence_anchor,
+  completed_at: task.completed_at || '',
   deleted_at: task.deleted_at,
 })
 

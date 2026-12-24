@@ -13,7 +13,7 @@ Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, ta
 ### Step 1: backend
 
 - PocketBase collections: `workspaces`, `workspace_members`, `bots`, `workspace_bots`, `tags`, `tasks`, `task_relations`, `comments`, `events`.
-- Tasks have status `open` / `in_progress` / `done`, resolution at `done`, a manual Inbox flag, tags, `available_from`, `due_at`, reminder fields, recurrence fields, `normal` / `high` priority and `deleted_at`.
+- Tasks have status `open` / `in_progress` / `done`, resolution at `done`, a manual Inbox flag, tags, `available_from`, `due_at`, reminder fields, recurrence fields, `completed_at`, `normal` / `high` priority and `deleted_at`.
 - `DELETE` on tasks is disabled at the API rule level; soft delete and restore are audited PATCH operations on `deleted_at`.
 - Task create/update, tags, relations and comments append an immutable record to `events` with actor, action and before/after snapshots.
 - Notes and comments are separate. Relations are typed `relates_to`, `follows`, `blocked` and do not trigger automatic status changes.
@@ -29,7 +29,7 @@ Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, ta
 
 - Tasks have a manual `in_today` flag. `Today` only shows tasks explicitly added there; cadence and due tasks never enter Today automatically.
 - Completing a task with `recurrence_kind` other than `none` and `resolution=completed` creates a new task linked by `follows`, copies tags/priority/reminder settings, sets `inbox=false` and computes `available_from` for `after_completion`, `weekdays`, `day_of_month` and `yearly`.
-- Views: `Inbox`, `Today`, `Dostępne teraz` (available_from reached), `Terminy` (due_at set), `Wszystkie`, `Usunięte`.
+- Views: `Inbox`, `Today`, `Dostępne teraz` (available_from reached), `Timeline` (due_at grouped by Po terminie, Dziś, Jutro and later days), `Wszystkie`, `Usunięte`. Done tasks remain in active views for 24 hours after `completed_at`, then hide unless `Pokaż zrobione` is checked in Wszystkie or a tag list.
 - Tags, typed relations (`relates_to`, `follows`, `blocked`), follow-up creation, comments and full task history are editable offline and drain through the shared Dexie outbox.
 - The task editor supports description, priority, Inbox/Today flags, available_from, due_at, reminder datetime and repeat interval, tags, relations, follow-up, comments, history and all recurrence kinds.
 

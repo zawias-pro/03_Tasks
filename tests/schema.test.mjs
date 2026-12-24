@@ -157,6 +157,7 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
     assert.equal(done.status, 200, JSON.stringify(done.body))
     assert.equal(done.body.status, 'done')
     assert.equal(done.body.resolution, 'completed')
+    assert.match(String(done.body.completed_at), /^\d{4}-\d{2}-\d{2}/)
 
     const deleted = await api(
       `/api/collections/tasks/records/${task.id}`,

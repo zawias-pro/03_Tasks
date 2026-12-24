@@ -6,32 +6,66 @@ Define the fixed task views, offline navigation, tag filtering and search behavi
 ## Requirements
 
 ### Requirement: Fixed views
-The app SHALL expose these views: Inbox (non-deleted tasks with inbox true), Today (non-deleted tasks with today true), Dostępne teraz (non-done non-deleted tasks whose available_from is on or before the current date), Terminy (non-done non-deleted tasks with due_at), Wszystkie (all non-deleted tasks) and Usunięte (all soft-deleted tasks). Each view SHALL show its current count.
+The app SHALL expose these views: Inbox (non-deleted tasks with inbox true), Today (non-deleted tasks with in_today true), Dostępne teraz (non-deleted tasks whose available_from is on or before the current local date), Timeline (non-deleted tasks with due_at), Wszystkie (all non-deleted tasks) and Usunięte (all soft-deleted tasks). Active views and their counts SHALL apply the Done visibility window, while Usunięte SHALL show every soft-deleted task regardless of status or age. Each view SHALL show its current count.
 
 #### Scenario: Available tasks appear in Dostępne teraz
-- **WHEN** a non-done task has available_from equal to or earlier than the current date and another non-done task has available_from in the future
+- **WHEN** a task has available_from equal to or earlier than the current local date and another task has available_from in the future
 - **THEN** only the first task appears in Dostępne teraz
 
 #### Scenario: Deleted tasks are isolated
 - **WHEN** a task has deleted_at set
-- **THEN** it appears in Usunięte and not in Inbox, Today, Dostępne teraz, Terminy or Wszystkie
+- **THEN** it appears in Usunięte and not in Inbox, Today, Dostępne teraz, Timeline or Wszystkie
+
+### Requirement: Timeline by local due date
+Timeline SHALL show non-deleted tasks with due_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL be ordered by due_at and then title. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
+
+#### Scenario: Overdue, today and upcoming tasks are separated
+- **WHEN** the workspace has tasks due before today, today, tomorrow and later dates
+- **THEN** Timeline shows sections Po terminie, Dziś, Jutro and dated sections in that order with each task in its section
+
+#### Scenario: Overdue task appears first
+- **WHEN** a task is due before the current local date
+- **THEN** it appears in the Po terminie section above Dziś and upcoming dates
+
+#### Scenario: Recently completed task stays in Timeline for a day
+- **WHEN** a task due today is marked done
+- **THEN** it remains visible struck through in the Dziś section until 24 hours after completed_at and then disappears
+
+### Requirement: Done visibility window
+A task with status done SHALL remain visible in active views and tag lists for 24 hours after completed_at, including Inbox, Today, Dostępne teraz, Timeline, Wszystkie and tag-filtered lists. After 24 hours, or when completed_at is missing or invalid, it SHALL be hidden from those views and from their counts and tag counts. In Wszystkie and tag-filtered lists the Pokaż zrobione option SHALL reveal all done tasks regardless of age. Search SHALL keep hiding all done tasks unless Pokaż zrobione is checked. Deleted tasks SHALL remain in Usunięte regardless of status or age.
+
+#### Scenario: Done task stays visible for one day
+- **WHEN** a task is marked done now
+- **THEN** it stays in its active lists with struck-through styling and is still counted during the next 24 hours
+
+#### Scenario: Old done task disappears from active lists
+- **WHEN** a done task has completed_at older than 24 hours or has no completed_at
+- **THEN** it is hidden from Inbox, Today, Dostępne teraz, Timeline, Wszystkie and tag lists unless Pokaż zrobione is checked
+
+#### Scenario: Show done reveals old done tasks
+- **WHEN** the user checks Pokaż zrobione in Wszystkie or a tag-filtered list
+- **THEN** all done tasks matching the current filter appear struck through and the tag counts match
+
+#### Scenario: Reopened task returns to active lists
+- **WHEN** completed_at is cleared because the task is reopened
+- **THEN** the task appears again as an active task without waiting for the 24-hour window
 
 ### Requirement: Tag list and filtering
-The interface SHALL show a tag list with a stable colour marker and a count of non-deleted tasks for each tag, SHALL allow filtering by one tag at a time, and SHALL show task tags on task cards. Selecting a tag SHALL show all non-deleted tasks carrying that tag; clearing the tag SHALL return to the unfiltered view.
+The interface SHALL show a tag list with a stable colour marker and a count of non-deleted tasks visible for each tag under the Done visibility window and Pokaż zrobione state, SHALL allow filtering by one tag at a time, and SHALL show task tags on task cards. Selecting a tag SHALL show every non-deleted task carrying that tag that is visible under the same done rule; clearing the tag SHALL return to the unfiltered view.
 
 #### Scenario: Filter by tag
 - **WHEN** the user selects a tag in the sidebar or mobile tag row
-- **THEN** the list shows every non-deleted task with that tag, the tag is visibly active and a clear control removes the filter
+- **THEN** the list shows every non-deleted task with that tag that is visible under the done rule, the tag is visibly active and a clear control removes the filter
 
 #### Scenario: Tag count follows tasks
-- **WHEN** a task gains or loses a tag or is deleted
-- **THEN** the tag count reflects the non-deleted tasks carrying that tag
+- **WHEN** a task gains or loses a tag, is deleted, or its done visibility expires
+- **THEN** the tag count reflects the tasks currently visible for that tag
 
 ### Requirement: Offline global search
 The interface SHALL provide a search field that searches offline across all non-deleted tasks in the workspace regardless of the active view or tag filter, matching case-insensitively in the task title, description and tag names. While a query is active, done tasks SHALL be hidden unless the Pokaż zrobione option is checked. The search SHALL show a clear control when non-empty, SHALL say it searches all tasks, and SHALL focus from the keyboard shortcut / or Ctrl+K or Cmd+K when focus is not in an editable field.
 
 #### Scenario: Search runs offline across views
-- **WHEN** the device is offline, the user is in the Terminy view and types a phrase from a task that is not in Terminy
+- **WHEN** the device is offline, the user is in the Timeline view and types a phrase from a task that is not in Timeline
 - **THEN** the matching task is shown from the local store and the heading indicates search
 
 #### Scenario: Done tasks are hidden by default
