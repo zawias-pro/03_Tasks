@@ -194,6 +194,27 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').should('contain', '2026-12-31').and('not.contain', '00:30')
   })
 
+  it('searches relation targets and opens the linked task', () => {
+    const first = unique('Relacja A')
+    const second = unique('Relacja B')
+    login()
+    capture(first)
+    capture(second)
+    openTask(first)
+    openTab('Relacje')
+    cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(second)
+    cy.get('[role="dialog"] button[aria-pressed]')
+      .should('have.length', 1)
+      .and('contain', second)
+      .click()
+    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+    cy.get('[data-toast="success"]').should('contain', 'Dodano relację')
+    cy.get('[role="dialog"]').contains('button', `Powiązane z: ${second}`).click()
+    cy.contains('label', 'Tytuł').find('input').should('have.value', second)
+    openTab('Relacje')
+    cy.get('[role="dialog"]').contains('button', `Powiązane z: ${first}`).should('be.visible')
+  })
+
   it('marks events and hides them from task lists until toggled', () => {
     const title = unique('Wydarzenie E2E')
     login()

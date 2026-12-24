@@ -124,6 +124,17 @@ Opening a task SHALL open the same editor panel for Inbox and non-Inbox tasks, o
 - **WHEN** a task has a due date and the user chooses Wyczyść termin and saves
 - **THEN** due_at is empty and the task leaves Timeline
 
+### Requirement: Searchable relations and linked task navigation
+In the Relacje tab the target picker SHALL be a search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL mark it Wybrane, and adding SHALL create the relation and clear the picker. Each existing relation SHALL be activatable to open its linked task in the same editor while deletion remains a separate control.
+
+#### Scenario: Search and add a relation
+- **WHEN** the user searches for a fragment of another task and chooses it from the results
+- **THEN** the result is marked Wybrane and Dodaj relację creates the relation without showing a full task select
+
+#### Scenario: Open a linked task
+- **WHEN** the user activates an existing relation row
+- **THEN** the editor switches to the linked task, showing its title, and back-relations are visible under Relacje
+
 ### Requirement: Deliberate deletion wording
 The destructive action in the editor SHALL be labelled Usuń and SHALL ask for confirmation before setting deleted_at. A deleted task SHALL show Przywróć and Anuluj, and the interface SHALL NOT label soft delete as Ukryj.
 

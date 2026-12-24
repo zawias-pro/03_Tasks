@@ -1389,6 +1389,7 @@ const App = () => {
             await deleteRelation(id)
             notify('Usunięto relację')
           }}
+          onOpenTask={(id) => setSelectedId(id)}
           onCreateFollowUp={async (task, title) => {
             await createFollowUp(task, title)
             notify('Dodano następne zadanie')

@@ -32,6 +32,7 @@ type Props = {
   onDeleteRelation: (id: string) => Promise<void>
   onCreateFollowUp: (task: LocalTask, title: string) => Promise<void>
   onCreateComment: (taskId: string, body: string) => Promise<void>
+  onOpenTask: (id: string) => void
 }
 
 type EditorTab = 'details' | 'schedule' | 'links' | 'activity'
@@ -316,6 +317,7 @@ const TaskEditor = ({
   onDeleteRelation,
   onCreateFollowUp,
   onCreateComment,
+  onOpenTask,
 }: Props) => {
   const [tab, setTab] = useState<EditorTab>('details')
   const [historyExpanded, setHistoryExpanded] = useState(false)
@@ -347,6 +349,7 @@ const TaskEditor = ({
   const [tagBusy, setTagBusy] = useState(false)
   const [relationKind, setRelationKind] = useState<RelationKind>('relates_to')
   const [relationTarget, setRelationTarget] = useState('')
+  const [relationQuery, setRelationQuery] = useState('')
   const [relationBusy, setRelationBusy] = useState(false)
   const [followUpTitle, setFollowUpTitle] = useState('')
   const [followUpBusy, setFollowUpBusy] = useState(false)
@@ -359,6 +362,20 @@ const TaskEditor = ({
   const canSave = title.trim() !== '' && (status !== 'done' || resolution !== '') && !busy
   const taskRelations = relations.filter((relation) => relation.from_task === task.id || relation.to_task === task.id)
   const otherTasks = allTasks.filter((candidate) => candidate.id !== task.id && !candidate.deleted_at)
+  const relationSearch = relationQuery.trim().toLocaleLowerCase('pl')
+  const relationMatches = relationSearch
+    ? otherTasks
+        .filter((candidate) =>
+          [candidate.title, candidate.description].some((text) =>
+            (text ?? '').toLocaleLowerCase('pl').includes(relationSearch),
+          ),
+        )
+        .sort(
+          (left, right) =>
+            Number(left.status === 'done') - Number(right.status === 'done') ||
+            right.created.localeCompare(left.created),
+        )
+    : []
   const sortedTags = [...allTags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
   const selectedTagList = sortedTags.filter((tag) => selectedTags.includes(tag.id))
   const tagSearch = tagQuery.trim().toLocaleLowerCase('pl')
@@ -408,6 +425,7 @@ const TaskEditor = ({
     try {
       await onCreateRelation(task.id, relationTarget, relationKind)
       setRelationTarget('')
+      setRelationQuery('')
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
@@ -958,14 +976,21 @@ const TaskEditor = ({
                           return (
                             <li
                               key={relation.id}
-                              className="flex items-center justify-between gap-3 rounded-xl border border-line bg-panel px-3 py-2 text-xs"
+                              className="flex items-center justify-between gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 text-xs"
                             >
-                              <span className="min-w-0 truncate">{relationText(relation, task.id, otherTitle)}</span>
+                              <button
+                                type="button"
+                                onClick={() => onOpenTask(otherId)}
+                                className="group flex min-h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg text-left text-ink transition hover:text-accent"
+                              >
+                                <span className="min-w-0 truncate">{relationText(relation, task.id, otherTitle)}</span>
+                                <span className="shrink-0 text-[11px] text-muted transition group-hover:text-accent">Otwórz</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteRelation(relation.id)}
                                 disabled={relationBusy}
-                                className="shrink-0 font-medium text-danger transition hover:text-danger/80 disabled:opacity-50"
+                                className="shrink-0 px-1 font-medium text-danger transition hover:text-danger/80 disabled:opacity-50"
                               >
                                 usuń
                               </button>
@@ -976,7 +1001,60 @@ const TaskEditor = ({
                     ) : (
                       <p className="mb-3 text-xs text-muted">Brak relacji.</p>
                     )}
-                    <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto]">
+                    <div className="space-y-2">
+                      <input
+                        value={relationQuery}
+                        onChange={(event) => {
+                          setRelationQuery(event.target.value)
+                          if (relationTarget) setRelationTarget('')
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') event.preventDefault()
+                        }}
+                        placeholder="Szukaj zadania..."
+                        aria-label="Szukaj zadania do relacji"
+                        className={`${fieldClass} py-2`}
+                      />
+                      {relationSearch ? (
+                        <div className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-line bg-panel p-1.5">
+                          {relationMatches.map((candidate) => {
+                            const selected = relationTarget === candidate.id
+                            let meta = ''
+                            if (candidate.status === 'done') meta = 'Zrobione'
+                            else if (candidate.status === 'in_progress') meta = 'W trakcie'
+                            else if (candidate.due_at) meta = formatLocalDate(candidate.due_at)
+                            let badge = meta
+                            let badgeClass = 'shrink-0 text-[11px] text-muted'
+                            if (selected) {
+                              badge = 'Wybrane'
+                              badgeClass = 'shrink-0 text-xs font-semibold text-accent'
+                            }
+                            return (
+                              <button
+                                key={candidate.id}
+                                type="button"
+                                onClick={() => setRelationTarget(candidate.id)}
+                                aria-pressed={selected}
+                                className={`flex min-h-11 w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm transition ${
+                                  selected
+                                    ? 'border-accent/40 bg-accent-soft font-medium text-ink'
+                                    : 'border-transparent text-ink hover:border-line hover:bg-paper'
+                                }`}
+                              >
+                                <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
+                                {badge ? <span className={badgeClass}>{badge}</span> : null}
+                              </button>
+                            )
+                          })}
+                          {relationMatches.length === 0 ? (
+                            <p className="px-2 py-3 text-xs text-muted">Brak pasujących zadań.</p>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted">Wpisz tytuł albo fragment opisu, aby znaleźć zadanie.</p>
+                      )}
+                    </div>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                       <select
                         value={relationKind}
                         onChange={(event) => setRelationKind(event.target.value as RelationKind)}
@@ -985,18 +1063,6 @@ const TaskEditor = ({
                         <option value="relates_to">dotyczy</option>
                         <option value="follows">następuje po</option>
                         <option value="blocked">jest blokowane przez</option>
-                      </select>
-                      <select
-                        value={relationTarget}
-                        onChange={(event) => setRelationTarget(event.target.value)}
-                        className={`${fieldClass} min-w-0 py-2`}
-                      >
-                        <option value="">Wybierz zadanie...</option>
-                        {otherTasks.map((candidate) => (
-                          <option key={candidate.id} value={candidate.id}>
-                            {candidate.title}
-                          </option>
-                        ))}
                       </select>
                       <button type="button" onClick={handleAddRelation} disabled={relationBusy || !relationTarget} className={secondaryButton}>
                         {relationBusy ? 'Dodaję...' : 'Dodaj relację'}
