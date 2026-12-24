@@ -233,6 +233,13 @@ describe('03_Tasks E2E', () => {
     cy.get('nav[aria-label="Nawigacja"]').should('be.visible')
     cy.get('header h1').should('contain', 'Inbox')
     capture(title)
+    cy.contains('button', title).should(($el) => {
+      const rect = $el[0].getBoundingClientRect()
+      expect(rect.height).to.be.at.least(44)
+      expect(rect.height).to.be.at.most(52)
+      const titleEl = $el[0].querySelector('span.block')
+      expect(parseFloat(getComputedStyle(titleEl).fontSize)).to.equal(14)
+    })
     openTask(title)
     cy.get('[role="dialog"]').contains('button', 'Anuluj').click()
     cy.get('[role="dialog"]').should('not.exist')

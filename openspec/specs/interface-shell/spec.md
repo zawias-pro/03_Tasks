@@ -40,7 +40,7 @@ A task with status done SHALL be rendered as struck through and muted in every t
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task cards SHALL show the title and only the metadata that exists for the task: status only when not open, due date when set, priority only when high, and up to three tags with an overflow count. Task cards SHALL NOT preview the description. The capture row SHALL be a single compact line with one primary Dodaj action, and the main content SHALL NOT repeat a product eyebrow above the view heading.
+Task cards SHALL show the title and only the metadata that exists for the task: status only when not open, due date when set, priority only when high, and up to three tags with an overflow count. Task cards SHALL NOT preview the description. The capture row SHALL be a single compact line with one primary Dodaj action, and the main content SHALL NOT repeat a product eyebrow above the view heading. On phones task cards and lists SHALL use compact spacing: about 14 px title, 11 px metadata, reduced vertical padding and tighter gaps, while each card keeps at least a 44 px touch height; desktop keeps the roomier sizing.
 
 Metadata SHALL use distinct visual grammar so status, due date, priority and tags are not interchangeable pills: status SHALL be a coloured dot followed by its word with no pill; due date SHALL be a calendar icon followed by text with no background and SHALL say Dziś or Po terminie when applicable; high priority SHALL be a flag icon followed by Ważne; tags SHALL be #name in a thin outline with a small coloured dot and dark text.
 
@@ -55,6 +55,10 @@ Metadata SHALL use distinct visual grammar so status, due date, priority and tag
 #### Scenario: Task with many tags
 - **WHEN** a task has five tags
 - **THEN** its card shows three #name tags and a +2 indicator
+
+#### Scenario: Phone cards are compact
+- **WHEN** an Inbox task with no metadata is shown at a phone width
+- **THEN** its card is at least 44 px and at most 52 px high, its title uses 14 px type and the list uses tighter spacing while desktop keeps larger cards
 
 ### Requirement: Operation confirmations
 Every successful write operation SHALL show a short confirmation toast: Dodano zadanie after capture, Zapisano zmiany after saving a task, Usunięto zadanie with a Cofnij action after soft delete, Przywrócono zadanie after restore, plus confirmations for adding a tag, relation, comment or follow-up. A failed push action SHALL show an error toast. Toasts SHALL be announced in a live region and SHALL dismiss automatically.

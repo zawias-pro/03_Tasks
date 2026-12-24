@@ -617,22 +617,22 @@ const App = () => {
           type="button"
           data-status={task.status}
           onClick={() => setSelectedId(task.id)}
-          className={`group flex w-full items-start gap-3 rounded-2xl border border-line px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm ${
+          className={`group flex min-h-11 w-full items-start gap-2.5 rounded-xl border border-line px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm md:min-h-0 md:gap-3 md:rounded-2xl md:px-4 md:py-3.5 ${
             task.status === 'done' ? 'bg-paper/50' : 'bg-panel'
           }`}
         >
           <span className="min-w-0 flex-1">
             <span
-              className={`block min-w-0 break-words text-[15px] font-medium leading-snug transition group-hover:text-accent ${
+              className={`block min-w-0 break-words text-sm font-medium leading-snug transition group-hover:text-accent md:text-[15px] ${
                 task.status === 'done' ? 'text-muted line-through decoration-muted/70' : 'text-ink'
               }`}
             >
               {task.title}
             </span>
             {hasMeta ? (
-              <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 md:mt-1.5 md:gap-x-3 md:gap-y-1.5">
                 {task.status !== 'open' ? (
-                  <span className="inline-flex items-center gap-1.5 text-[12px] text-ink/80">
+                  <span className="inline-flex items-center gap-1 text-[11px] text-ink/80 md:gap-1.5 md:text-[12px]">
                     <span className={`size-2 rounded-full ${statusDot(task.status)}`} />
                     {statusLabel(task.status)}
                   </span>
@@ -640,14 +640,14 @@ const App = () => {
                 {dueDate ? (
                   <span
                     title={dueDate}
-                    className={`inline-flex items-center gap-1 text-[12px] ${dueStateClasses[dueState]}`}
+                    className={`inline-flex items-center gap-1 text-[11px] md:text-[12px] ${dueStateClasses[dueState]}`}
                   >
                     <Icon name="terms" className="size-3.5" />
                     {dueDateLabel(dueDate, dueState)}
                   </span>
                 ) : null}
                 {task.priority === 'high' ? (
-                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-accent">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent md:text-[12px]">
                     <Icon name="flag" className="size-3.5" />
                     Ważne
                   </span>
@@ -657,7 +657,7 @@ const App = () => {
                   return (
                     <span
                       key={tag.id}
-                      className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[12px] font-medium text-ink/80"
+                      className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[11px] font-medium text-ink/80 md:text-[12px]"
                     >
                       <span className={`size-1.5 rounded-full ${tone.dot}`} />
                       #{tag.name}
@@ -665,7 +665,7 @@ const App = () => {
                   )
                 })}
                 {taskTags.length > 3 ? (
-                  <span className="text-[12px] text-muted">+{taskTags.length - 3}</span>
+                  <span className="text-[11px] text-muted md:text-[12px]">+{taskTags.length - 3}</span>
                 ) : null}
               </span>
             ) : null}
@@ -776,11 +776,11 @@ const App = () => {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/95 backdrop-blur">
-          <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-3 sm:px-6 lg:px-10">
+          <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-2.5 sm:px-6 md:py-3 lg:px-10">
             <div className={`${searchOpen ? 'hidden' : 'flex'} min-w-0 flex-1 items-center gap-2 md:hidden`}>
               <div className="min-w-0">
-                <h1 className="truncate text-lg font-semibold tracking-tight text-ink">{heading}</h1>
-                <p className="text-[11px] text-muted">
+                <h1 className="truncate text-base font-semibold tracking-tight text-ink">{heading}</h1>
+                <p className="text-[10px] text-muted">
                   {visibleTasks.length} {pluralTasks(visibleTasks.length)}
                 </p>
               </div>
@@ -855,7 +855,7 @@ const App = () => {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-4 sm:px-6 md:pb-16 lg:px-10 lg:pt-6">
+        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-3 sm:px-6 md:pb-16 md:pt-4 lg:px-10 lg:pt-6">
           <div className="hidden items-end justify-between gap-4 md:flex">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-ink">{heading}</h1>
@@ -867,7 +867,7 @@ const App = () => {
 
           <form
             onSubmit={handleCapture}
-            className="mt-1 flex items-center gap-2 rounded-2xl border border-line bg-panel p-1.5 shadow-[0_2px_10px_rgba(28,25,23,0.04)] md:mt-4"
+            className="mt-1 flex items-center gap-2 rounded-2xl border border-line bg-panel p-1 shadow-[0_2px_10px_rgba(28,25,23,0.04)] md:mt-4 md:p-1.5"
           >
             <input
               value={capture}
@@ -876,12 +876,12 @@ const App = () => {
               aria-label="Nowe zadanie"
               enterKeyHint="done"
               disabled={!workspaceId}
-              className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-muted/70 disabled:opacity-50"
+              className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-sm text-ink outline-none placeholder:text-muted/70 disabled:opacity-50 md:py-2 md:text-[15px]"
             />
             <button
               type="submit"
               disabled={captureBusy || !capture.trim() || !workspaceId}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 md:px-3.5 md:py-2"
             >
               <Icon name="plus" className="size-4" />
               Dodaj
@@ -937,10 +937,10 @@ const App = () => {
           ) : null}
 
           {showTimeline && timelineGroups.length > 0 ? (
-            <div className="mt-4 space-y-6">
+            <div className="mt-3 space-y-4 md:mt-4 md:space-y-6">
               {timelineGroups.map((group) => (
                 <section key={group.key} data-timeline-group={group.key}>
-                  <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 px-1 md:mb-2">
                     <h2
                       className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${timelineHeadingClass(group.key)}`}
                     >
@@ -948,23 +948,23 @@ const App = () => {
                     </h2>
                     <span className="text-[11px] tabular-nums text-muted">{group.tasks.length}</span>
                   </div>
-                  <ul className="space-y-2">{group.tasks.map(renderTaskCard)}</ul>
+                  <ul className="space-y-1.5 md:space-y-2">{group.tasks.map(renderTaskCard)}</ul>
                 </section>
               ))}
             </div>
           ) : null}
 
           {showTimeline && timelineGroups.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-10 text-center text-sm text-muted">
+            <p className="mt-4 rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-8 text-center text-sm text-muted md:py-10">
               Brak zaplanowanych zadań.
             </p>
           ) : null}
 
           {!showTimeline ? (
-            <ul className="mt-4 space-y-2">
+            <ul className="mt-3 space-y-1.5 md:mt-4 md:space-y-2">
               {visibleTasks.map(renderTaskCard)}
               {visibleTasks.length === 0 ? (
-                <li className="rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-10 text-center text-sm text-muted">
+                <li className="rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-8 text-center text-sm text-muted md:py-10">
                   {view === 'deleted' ? 'Brak usuniętych zadań.' : 'Brak zadań w tym widoku.'}
                 </li>
               ) : null}
