@@ -6,7 +6,7 @@ Keep the task interface usable on desktop and phones, with tags visible as first
 ## Requirements
 
 ### Requirement: Desktop sidebar and mobile navigation
-On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the fixed view navigation with counts, the tag list with counts and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and compact search and menu controls, the bottom bar SHALL expose Inbox, Today, Dostępne and Menu, and the Menu sheet SHALL expose Timeline, Wszystkie, Usunięte, the tag list, push and sign-out.
+On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the fixed view navigation with counts, the tag list with counts and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and compact search and menu controls, the bottom bar SHALL expose Inbox, Today, Dostępne and Menu, and the Menu sheet SHALL expose Timeline, Wszystkie, Usunięte, the tag list, push and sign-out. The phone Menu sheet SHALL scroll as one sheet and SHALL NOT limit the tag list to a small nested scroll area.
 
 #### Scenario: Desktop has sidebar
 - **WHEN** the app is open at a desktop width
@@ -15,6 +15,10 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 #### Scenario: Phone keeps views reachable
 - **WHEN** the app is open at a phone width
 - **THEN** the bottom bar shows Inbox, Today, Dostępne and Menu, and opening Menu reveals the secondary views, tags and account actions without horizontal chip rows above the task list
+
+#### Scenario: Phone menu tags use the sheet scroll
+- **WHEN** the workspace has many tags and the user scrolls the phone Menu sheet
+- **THEN** all tag rows scroll with the sheet instead of being confined to a small inner tag scrollbar
 
 #### Scenario: Phone search stays out of the way
 - **WHEN** the user taps the search icon in the phone top bar
@@ -79,7 +83,7 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Task editor panel
-Opening a task SHALL open an editor panel that occupies the right side on desktop and the full sheet on phones. The panel SHALL keep its header with a close button and its footer with save and delete actions visible while the middle content scrolls. The editor SHALL group fields into tabs Zadanie, Terminy, Relacje and Aktywność.
+Opening a task SHALL open an editor panel that occupies the right side on desktop and the full sheet on phones. The panel SHALL keep its header with a close button and its footer with save and delete actions visible while the middle content scrolls. The editor SHALL group fields into tabs Zadanie, Terminy, Relacje and Aktywność. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder field SHALL offer a visible clear control.
 
 #### Scenario: Close button stays visible while scrolling
 - **WHEN** the user opens a long task and scrolls the editor content
@@ -88,6 +92,14 @@ Opening a task SHALL open an editor panel that occupies the right side on deskto
 #### Scenario: Sections are separated
 - **WHEN** the user opens the Terminy tab
 - **THEN** only dates, reminder and cadence fields are shown, while title, description, status, priority, tags, relations and activity stay available on their own tabs
+
+#### Scenario: Date controls fit the phone sheet
+- **WHEN** the user opens the Terminy tab on a narrow phone
+- **THEN** the date and time inputs stay inside the editor width without horizontal overflow
+
+#### Scenario: Clear a due date
+- **WHEN** a task has a due date and the user chooses Wyczyść termin and saves
+- **THEN** due_at is empty and the task leaves Timeline
 
 ### Requirement: Deliberate deletion wording
 The destructive action in the editor SHALL be labelled Usuń and SHALL ask for confirmation before setting deleted_at. A deleted task SHALL show Przywróć and Anuluj, and the interface SHALL NOT label soft delete as Ukryj.

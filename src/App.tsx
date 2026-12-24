@@ -981,7 +981,7 @@ const App = () => {
             onClick={() => setMenuOpen(false)}
             className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
           />
-          <div className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-3xl border-t border-line bg-panel px-5 pb-6 pt-3 shadow-2xl">
+          <div className="absolute inset-x-0 bottom-0 max-h-[92dvh] overflow-y-auto rounded-t-3xl border-t border-line bg-panel px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-base font-semibold">Menu</h2>
@@ -1020,7 +1020,7 @@ const App = () => {
                 <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
                   Tagi {orderedTags.length > 0 ? `(${orderedTags.length})` : ''}
                 </p>
-                <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                <div className="space-y-0.5">
                   {orderedTags.map((tag) => {
                     const tone = tagTone(tag.name)
                     const active = selectedTagId === tag.id

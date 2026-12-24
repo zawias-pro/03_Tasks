@@ -36,7 +36,7 @@ type Props = {
 type EditorTab = 'details' | 'schedule' | 'links' | 'activity'
 
 const fieldClass =
-  'w-full rounded-xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15'
+  'w-full min-w-0 max-w-full rounded-xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15'
 const labelClass = 'mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted'
 const secondaryButton =
   'rounded-xl border border-line bg-panel px-3.5 py-2 text-sm font-medium text-muted transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
@@ -702,22 +702,73 @@ const TaskEditor = ({
 
               {tab === 'schedule' ? (
                 <div className="space-y-5">
-                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                  <section className="min-w-0 rounded-2xl border border-line bg-paper/40 p-4">
                     <p className="mb-4 text-sm font-semibold">Terminy i przypomnienia</p>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="block">
-                        <span className={labelClass}>Dostępne od</span>
-                        <input type="date" value={availableFrom} onChange={(event) => setAvailableFrom(event.target.value)} className={fieldClass} />
-                      </label>
-                      <label className="block">
-                        <span className={labelClass}>Termin</span>
-                        <input type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} className={fieldClass} />
-                      </label>
-                      <label className="block">
-                        <span className={labelClass}>Przypomnienie</span>
-                        <input type="datetime-local" value={reminderAt} onChange={(event) => setReminderAt(event.target.value)} className={fieldClass} />
-                      </label>
-                      <label className="block">
+                    <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <label htmlFor="task-available-from" className={labelClass}>
+                          Dostępne od
+                        </label>
+                        <input
+                          id="task-available-from"
+                          type="date"
+                          value={availableFrom}
+                          onChange={(event) => setAvailableFrom(event.target.value)}
+                          className={fieldClass}
+                        />
+                        {availableFrom ? (
+                          <button
+                            type="button"
+                            onClick={() => setAvailableFrom('')}
+                            className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                          >
+                            Wyczyść datę
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="min-w-0">
+                        <label htmlFor="task-due-at" className={labelClass}>
+                          Termin
+                        </label>
+                        <input
+                          id="task-due-at"
+                          type="datetime-local"
+                          value={dueAt}
+                          onChange={(event) => setDueAt(event.target.value)}
+                          className={fieldClass}
+                        />
+                        {dueAt ? (
+                          <button
+                            type="button"
+                            onClick={() => setDueAt('')}
+                            className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                          >
+                            Wyczyść termin
+                          </button>
+                        ) : null}
+                      </div>
+                      <div className="min-w-0">
+                        <label htmlFor="task-reminder-at" className={labelClass}>
+                          Przypomnienie
+                        </label>
+                        <input
+                          id="task-reminder-at"
+                          type="datetime-local"
+                          value={reminderAt}
+                          onChange={(event) => setReminderAt(event.target.value)}
+                          className={fieldClass}
+                        />
+                        {reminderAt ? (
+                          <button
+                            type="button"
+                            onClick={() => setReminderAt('')}
+                            className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                          >
+                            Wyczyść przypomnienie
+                          </button>
+                        ) : null}
+                      </div>
+                      <label className="block min-w-0">
                         <span className={labelClass}>Powtarzaj co (min)</span>
                         <input
                           type="number"

@@ -47,6 +47,15 @@ a {
   touch-action: manipulation;
 }
 
+input[type='date'],
+input[type='datetime-local'] {
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+
 button,
 input,
 select,

@@ -166,7 +166,7 @@ describe('03_Tasks E2E', () => {
     capture(title)
     openTask(title)
     openTab('Terminy')
-    cy.contains('label', 'Termin').find('input').then(($el) => {
+    cy.get('#task-due-at').then(($el) => {
       const input = $el[0]
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
       setter.call(input, '2026-12-31T00:30')
@@ -195,7 +195,7 @@ describe('03_Tasks E2E', () => {
       capture(title)
       openTask(title)
       openTab('Terminy')
-      cy.contains('label', 'Termin').find('input').then(($el) => {
+      cy.get('#task-due-at').then(($el) => {
         setDateInput($el[0], `${date}T09:00`)
       })
       cy.get('[role="dialog"] button[type="submit"]').click()
@@ -233,6 +233,20 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').contains('button', 'Anuluj').click()
     cy.get('[role="dialog"]').should('not.exist')
     cy.get('header h1').should('contain', 'Inbox')
+    openTask(title)
+    openTab('Terminy')
+    cy.get('#task-due-at').then(($el) => {
+      setDateInput($el[0], `${localDateKey(0)}T09:00`)
+    })
+    cy.get('#task-due-at').should(($el) => {
+      const rect = $el[0].getBoundingClientRect()
+      expect(rect.left).to.be.at.least(0)
+      expect(rect.right).to.be.at.most(390)
+    })
+    cy.contains('button', 'Wyczyść termin').should('be.visible').click()
+    cy.get('#task-due-at').should('have.value', '')
+    cy.get('[role="dialog"]').contains('button', 'Anuluj').click()
+    cy.get('[role="dialog"]').should('not.exist')
     cy.get('header button[aria-label="Szukaj"]').click()
     cy.get('input[placeholder="Szukaj zadań..."]').should('be.visible').type('test')
     cy.get('header button[aria-label="Zamknij wyszukiwanie"]').click()
