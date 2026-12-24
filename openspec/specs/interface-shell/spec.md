@@ -42,7 +42,7 @@ A task with status done SHALL be rendered as struck through and muted in every t
 ### Requirement: Calm task list
 Task cards SHALL show the title and only the metadata that exists for the task: status only when not open, due date when set, priority only when high, and up to three tags with an overflow count. Task cards SHALL NOT preview the description. The capture row SHALL be a single compact line with one primary Dodaj action, and the main content SHALL NOT repeat a product eyebrow above the view heading. On phones task cards and lists SHALL use compact spacing: about 14 px title, 11 px metadata, reduced vertical padding and tighter gaps, while each card keeps at least a 44 px touch height; desktop keeps the roomier sizing.
 
-Metadata SHALL use distinct visual grammar so status, due date, priority and tags are not interchangeable pills: status SHALL be a coloured dot followed by its word with no pill; due date SHALL be a calendar icon followed by text with no background and SHALL say Dziś or Po terminie when applicable; high priority SHALL be a flag icon followed by Ważne; tags SHALL be #name in a thin outline with a small coloured dot and dark text.
+Metadata SHALL use distinct visual grammar so status, due date, priority and tags are not interchangeable pills: status SHALL be a coloured dot followed by its word with no pill; due date SHALL be a calendar icon followed by text with no background and SHALL say Dziś or Po terminie when applicable; high priority SHALL be a flag icon followed by Ważne; event kind SHALL be a star icon followed by Wydarzenie; tags SHALL be #name in a thin outline with a small coloured dot and dark text.
 
 #### Scenario: Open task with no metadata
 - **WHEN** a task is open with no due date and no tags

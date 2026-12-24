@@ -17,6 +17,7 @@ const newTask = (workspace: string, title: string): LocalTask => {
     inbox: true,
     in_today: false,
     priority: 'normal',
+    kind: 'task',
     tags: [],
     available_from: '',
     due_at: '',

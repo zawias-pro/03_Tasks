@@ -1,5 +1,6 @@
 export type TaskStatus = 'open' | 'in_progress' | 'done'
 export type TaskPriority = 'normal' | 'high'
+export type TaskKind = 'task' | 'event'
 export type TaskResolution = '' | 'completed' | "won't_do" | 'duplicate'
 export type RecurrenceKind = 'none' | 'after_completion' | 'weekdays' | 'day_of_month' | 'yearly'
 export type RelationKind = 'relates_to' | 'follows' | 'blocked'
@@ -16,6 +17,7 @@ export type LocalTask = {
   inbox: boolean
   in_today: boolean
   priority: TaskPriority
+  kind: 'task' | 'event'
   tags: string[]
   available_from: string
   due_at: string

@@ -121,6 +121,7 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
     assert.equal(task.status, 'open')
     assert.equal(task.inbox, true)
     assert.equal(task.priority, 'normal')
+    assert.equal(task.kind, 'task')
     assert.equal(task.recurrence_kind, 'none')
 
     const listEvents = async (workspaceId) => {
@@ -191,6 +192,18 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
     assert.equal(JSON.parse(eventsAfterRestore[2].after_json).resolution, 'completed')
     assert.equal(JSON.parse(eventsAfterRestore[3].before_json).deleted_at, '')
     assert.ok(JSON.parse(eventsAfterRestore[3].after_json).deleted_at)
+
+    const eventRes = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Zawody w skokach', kind: 'event', due_at: '2027-02-14 09:00:00.000Z' }),
+      },
+      token,
+    )
+    assert.equal(eventRes.status, 200, JSON.stringify(eventRes.body))
+    assert.equal(eventRes.body.kind, 'event')
+    assert.match(String(eventRes.body.due_at), /^2027-02-14/)
 
     const otherWorkspace = await api(
       '/api/collections/workspaces/records',
@@ -307,6 +320,13 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
     })
     assert.match(String(weekday.reminder_at), /09:00:00\.000Z$/)
     assert.equal(weekday.reminder_repeat_minutes, 15)
+
+    const eventCadence = await createCadence('Mecz wyjazdowy', {
+      kind: 'event',
+      recurrence_kind: 'after_completion',
+      recurrence_interval: 7,
+    })
+    assert.equal(eventCadence.kind, 'event')
 
     const monthly = await createCadence('Zsynchronizuj MyFund', {
       recurrence_kind: 'day_of_month',

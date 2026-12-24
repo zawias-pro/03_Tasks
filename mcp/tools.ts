@@ -41,13 +41,14 @@ const tool = <Args>(
 export const registerTools = (server: McpServer, context: McpContext): void => {
   tool(server, 'list_tasks', {
     title: 'List tasks',
-    description: 'List tasks in the bot workspace. Optionally filter by status or include closed tasks.',
+    description: 'List tasks or events in the bot workspace. Defaults to tasks only unless kind=event is requested.',
     inputSchema: {
       status: z.enum(['open', 'in_progress', 'done']).optional(),
+      kind: z.enum(['task', 'event']).optional(),
       include_done: z.boolean().optional(),
       limit: z.number().int().min(1).max(200).optional(),
     },
-  }, async (args: { status?: string; include_done?: boolean; limit?: number }) => {
+  }, async (args: { status?: string; kind?: string; include_done?: boolean; limit?: number }) => {
     const params = new URLSearchParams()
     params.set('perPage', String(args.limit ?? 100))
     params.set('sort', '-updated')
@@ -56,6 +57,8 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
       items?: Array<Record<string, unknown>>
     }
     let items = response.items ?? []
+    const wantedKind = args.kind ?? 'task'
+    items = items.filter((item) => (item.kind === 'event' ? 'event' : 'task') === wantedKind)
     if (args.status) items = items.filter((item) => item.status === args.status)
     else if (!args.include_done) items = items.filter((item) => item.status !== 'done')
     return items
@@ -95,6 +98,7 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
       description: z.string().max(10000).optional(),
       inbox: z.boolean().optional(),
       priority: z.enum(['normal', 'high']).optional(),
+      kind: z.enum(['task', 'event']).optional(),
       due_at: z.string().optional(),
       available_from: z.string().optional(),
       reminder_at: z.string().optional(),
@@ -117,6 +121,7 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
       inbox: args.inbox ?? true,
       in_today: false,
       priority: args.priority ?? 'normal',
+      kind: args.kind ?? 'task',
       recurrence_kind: args.recurrence_kind ?? 'none',
     }
     for (const key of [
@@ -147,6 +152,7 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
       inbox: z.boolean().optional(),
       in_today: z.boolean().optional(),
       priority: z.enum(['normal', 'high']).optional(),
+      kind: z.enum(['task', 'event']).optional(),
       deleted_at: z.string().optional(),
       due_at: z.string().optional(),
       available_from: z.string().optional(),

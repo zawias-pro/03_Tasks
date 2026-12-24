@@ -17,6 +17,7 @@ onRecordCreateRequest((e) => {
     if (!("inbox" in body)) record.set("inbox", true);
     if (!("in_today" in body)) record.set("in_today", false);
     if (!body.priority) record.set("priority", "normal");
+    if (!body.kind) record.set("kind", "task");
     if (!body.recurrence_kind) record.set("recurrence_kind", "none");
     if (record.getString("status") === "done" && !record.getString("resolution")) {
       throw new BadRequestError("Status done wymaga resolution.");
@@ -105,6 +106,7 @@ onRecordCreateRequest((e) => {
         inbox: r.getBool("inbox"),
         in_today: r.getBool("in_today"),
         priority: r.getString("priority"),
+        kind: r.getString("kind") || "task",
         tags: r.get("tags") || [],
         available_from: r.getString("available_from"),
         due_at: r.getString("due_at"),
@@ -214,6 +216,7 @@ onRecordUpdateRequest((e) => {
     if (record.getString("status") !== "done" && record.getString("resolution")) {
       throw new BadRequestError("Resolution jest dozwolone tylko przy statusie done.");
     }
+    if (!record.getString("kind")) record.set("kind", "task");
     const wasDone = original.getString("status") === "done";
     const isDone = record.getString("status") === "done";
     if (!wasDone && isDone && !record.getString("completed_at")) {
@@ -237,6 +240,7 @@ onRecordUpdateRequest((e) => {
         inbox: r.getBool("inbox"),
         in_today: r.getBool("in_today"),
         priority: r.getString("priority"),
+        kind: r.getString("kind") || "task",
         tags: r.get("tags") || [],
         available_from: r.getString("available_from"),
         due_at: r.getString("due_at"),
@@ -404,6 +408,7 @@ onRecordUpdateRequest((e) => {
           next.set("inbox", false);
           next.set("in_today", false);
           next.set("priority", record.getString("priority") || "normal");
+          next.set("kind", record.getString("kind") || "task");
           next.set("tags", record.get("tags") || []);
           next.set("recurrence_kind", kind);
           next.set("recurrence_interval", record.getInt("recurrence_interval"));
@@ -490,6 +495,7 @@ onRecordDeleteRequest((e) => {
         inbox: r.getBool("inbox"),
         in_today: r.getBool("in_today"),
         priority: r.getString("priority"),
+        kind: r.getString("kind") || "task",
         tags: r.get("tags") || [],
         available_from: r.getString("available_from"),
         due_at: r.getString("due_at"),

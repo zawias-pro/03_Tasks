@@ -32,6 +32,7 @@ type IconName =
   | 'menu'
   | 'check'
   | 'flag'
+  | 'event'
 
 type ToastMessage = {
   id: number
@@ -102,6 +103,7 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M5 5c3-2 5 2 9 0v8c-4 2-6-2-9 0" />
     </>
   ),
+  event: <path d="M12 3l2.2 5.2L20 9l-4.1 3.9L17 19l-5-3-5 3 1.1-6.1L4 9l5.8-.8L12 3z" />,
 }
 
 const Icon = ({ name, className = 'size-4' }: { name: IconName; className?: string }) => (
@@ -233,6 +235,7 @@ const App = () => {
   const [view, setView] = useState<View>('inbox')
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
+  const [showEvents, setShowEvents] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [selectedTagId, setSelectedTagId] = useState('')
@@ -423,6 +426,7 @@ const App = () => {
     setSelectedId('')
     setSearch('')
     setShowDone(false)
+    setShowEvents(false)
     setSearchOpen(false)
     setMenuOpen(false)
     setSelectedTagId('')
@@ -482,25 +486,32 @@ const App = () => {
   const selectedTag = selectedTagId ? tagById.get(selectedTagId) ?? null : null
   const query = normalize(search.trim())
   const expiredDone = (task: LocalTask) => isDoneExpired(task, clock)
+  const kindVisible = (task: LocalTask) => showEvents || (task.kind ?? 'task') !== 'event'
   const tagCounts = new Map<string, number>()
   for (const task of tasks) {
     if (task.deleted_at) continue
+    if (!kindVisible(task)) continue
     if (!showDone && expiredDone(task)) continue
     for (const tagId of new Set(task.tags ?? [])) {
       tagCounts.set(tagId, (tagCounts.get(tagId) ?? 0) + 1)
     }
   }
 
-  const inboxCount = tasks.filter((task) => !task.deleted_at && !expiredDone(task) && task.inbox).length
-  const todayCount = tasks.filter((task) => !task.deleted_at && !expiredDone(task) && task.in_today).length
+  const inboxCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && task.inbox).length
+  const todayCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && task.in_today).length
   const availableCount = tasks.filter(
-    (task) => !task.deleted_at && !expiredDone(task) && task.available_from && localDateKey(task.available_from) <= today,
+    (task) =>
+      !task.deleted_at &&
+      kindVisible(task) &&
+      !expiredDone(task) &&
+      task.available_from &&
+      localDateKey(task.available_from) <= today,
   ).length
   const timelineCount = tasks.filter(
-    (task) => !task.deleted_at && !expiredDone(task) && Boolean(task.due_at),
+    (task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && Boolean(task.due_at),
   ).length
   const allCount = tasks.filter(
-    (task) => !task.deleted_at && (showDone || !expiredDone(task)),
+    (task) => !task.deleted_at && kindVisible(task) && (showDone || !expiredDone(task)),
   ).length
   const deletedCount = tasks.filter((task) => Boolean(task.deleted_at)).length
 
@@ -513,12 +524,14 @@ const App = () => {
   const visibleTasks = tasks.filter((task) => {
     if (query) {
       if (task.deleted_at) return false
+      if (!kindVisible(task)) return false
       if (task.status === 'done' && !showDone) return false
       return matchesQuery(task)
     }
     if (selectedTagId && !(task.tags ?? []).includes(selectedTagId)) return false
     if (view === 'deleted') return Boolean(task.deleted_at)
     if (task.deleted_at) return false
+    if (!kindVisible(task)) return false
     if (view === 'all') {
       if (!showDone && expiredDone(task)) return false
     } else if (expiredDone(task)) {
@@ -610,7 +623,12 @@ const App = () => {
       .filter((tag): tag is LocalTag => Boolean(tag))
     const dueDate = task.due_at ? localDateKey(task.due_at) : ''
     const dueState = dueStateFor(dueDate, task.status, today)
-    const hasMeta = Boolean(dueDate) || taskTags.length > 0 || task.status !== 'open' || task.priority === 'high'
+    const hasMeta =
+      Boolean(dueDate) ||
+      taskTags.length > 0 ||
+      task.status !== 'open' ||
+      task.priority === 'high' ||
+      (task.kind ?? 'task') === 'event'
     return (
       <li key={task.id}>
         <button
@@ -631,6 +649,12 @@ const App = () => {
             </span>
             {hasMeta ? (
               <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 md:mt-1.5 md:gap-x-3 md:gap-y-1.5">
+                {(task.kind ?? 'task') === 'event' ? (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warn md:text-[12px]">
+                    <Icon name="event" className="size-3.5" />
+                    Wydarzenie
+                  </span>
+                ) : null}
                 {task.status !== 'open' ? (
                   <span className="inline-flex items-center gap-1 text-[11px] text-ink/80 md:gap-1.5 md:text-[12px]">
                     <span className={`size-2 rounded-full ${statusDot(task.status)}`} />
@@ -895,15 +919,26 @@ const App = () => {
           {query ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
               <span>Szukam we wszystkich zadaniach</span>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
-                <input
-                  type="checkbox"
-                  checked={showDone}
-                  onChange={(event) => setShowDone(event.target.checked)}
-                  className="size-3.5 accent-[#c96f2e]"
-                />
-                Pokaż zrobione
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={showDone}
+                    onChange={(event) => setShowDone(event.target.checked)}
+                    className="size-3.5 accent-[#c96f2e]"
+                  />
+                  Pokaż zrobione
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={showEvents}
+                    onChange={(event) => setShowEvents(event.target.checked)}
+                    className="size-3.5 accent-[#c96f2e]"
+                  />
+                  Pokaż wydarzenia
+                </label>
+              </div>
             </div>
           ) : null}
 
@@ -924,14 +959,39 @@ const App = () => {
           {!query && view === 'all' ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
               <span>Zrobione znikają po 24 godzinach</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={showDone}
+                    onChange={(event) => setShowDone(event.target.checked)}
+                    className="size-3.5 accent-[#c96f2e]"
+                  />
+                  Pokaż zrobione
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                  <input
+                    type="checkbox"
+                    checked={showEvents}
+                    onChange={(event) => setShowEvents(event.target.checked)}
+                    className="size-3.5 accent-[#c96f2e]"
+                  />
+                  Pokaż wydarzenia
+                </label>
+              </div>
+            </div>
+          ) : null}
+
+          {!query && view === 'timeline' ? (
+            <div className="mt-3 flex items-center justify-end text-xs text-muted">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
                 <input
                   type="checkbox"
-                  checked={showDone}
-                  onChange={(event) => setShowDone(event.target.checked)}
+                  checked={showEvents}
+                  onChange={(event) => setShowEvents(event.target.checked)}
                   className="size-3.5 accent-[#c96f2e]"
                 />
-                Pokaż zrobione
+                Pokaż wydarzenia
               </label>
             </div>
           ) : null}

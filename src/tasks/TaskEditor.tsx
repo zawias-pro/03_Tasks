@@ -9,6 +9,7 @@ import type {
   LocalTask,
   RecurrenceKind,
   RelationKind,
+  TaskKind,
   TaskPriority,
   TaskResolution,
   TaskStatus,
@@ -128,6 +129,10 @@ const priorityHistoryLabels: Record<string, string> = {
   normal: 'Standardowy',
   high: 'Wysoki',
 }
+const kindHistoryLabels: Record<string, string> = {
+  task: 'Zadanie',
+  event: 'Wydarzenie',
+}
 const recurrenceHistoryLabels: Record<string, string> = {
   none: 'Brak',
   after_completion: 'Co N dni po ukończeniu',
@@ -197,10 +202,13 @@ const eventChanges = (event: LocalEvent, tags: LocalTag[]): EventChange[] => {
   const before = parseSnapshot(event.before_json)
   const after = parseSnapshot(event.after_json)
   if (!before || !after) return []
+  if (!before.kind) before.kind = 'task'
+  if (!after.kind) after.kind = 'task'
 
   const changes: EventChange[] = []
   const fields: Array<{ key: string; label: string; format: (value: unknown) => string }> = [
     { key: 'title', label: 'Tytuł', format: (value) => shortValue(value, 60) },
+    { key: 'kind', label: 'Typ', format: (value) => kindHistoryLabels[snapshotText(value)] ?? shortValue(value) },
     { key: 'description', label: 'Opis', format: (value) => shortValue(value, 80) },
     { key: 'status', label: 'Status', format: (value) => statusHistoryLabels[snapshotText(value)] ?? shortValue(value) },
     {
@@ -310,6 +318,7 @@ const TaskEditor = ({
   const [status, setStatus] = useState<TaskStatus>(task.status)
   const [resolution, setResolution] = useState<TaskResolution>(task.resolution)
   const [priority, setPriority] = useState<TaskPriority>(task.priority)
+  const [kind, setKind] = useState<TaskKind>(task.kind ?? 'task')
   const [inbox, setInbox] = useState(task.inbox)
   const [inToday, setInToday] = useState(task.in_today)
   const [selectedTags, setSelectedTags] = useState<string[]>(task.tags ?? [])
@@ -460,6 +469,7 @@ const TaskEditor = ({
         status,
         resolution: status === 'done' ? resolution : '',
         priority,
+        kind,
         inbox,
         in_today: inToday,
         tags: selectedTags,
@@ -726,6 +736,13 @@ const TaskEditor = ({
                   </label>
 
                   <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className={labelClass}>Typ</span>
+                      <select value={kind} onChange={(event) => setKind(event.target.value as TaskKind)} className={fieldClass}>
+                        <option value="task">Zadanie</option>
+                        <option value="event">Wydarzenie</option>
+                      </select>
+                    </label>
                     <label className="block">
                       <span className={labelClass}>Status</span>
                       <select value={status} onChange={(event) => handleStatus(event.target.value as TaskStatus)} className={fieldClass}>

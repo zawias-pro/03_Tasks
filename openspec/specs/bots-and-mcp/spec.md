@@ -36,7 +36,7 @@ A bot SHALL authenticate with its bt_ token through POST /api/tasks/bot-session 
 - **THEN** the request is refused and no data from the other workspace is returned
 
 ### Requirement: MCP endpoint
-The server SHALL expose Streamable HTTP MCP at /mcp authenticated with a bearer bt_ token. The MCP server SHALL expose tools list_tasks, get_task, create_task, update_task, add_comment, create_relation, list_tags and create_tag. Read tools SHALL be available to read and full bots; write tools SHALL require full permission.
+The server SHALL expose Streamable HTTP MCP at /mcp authenticated with a bearer bt_ token. The MCP server SHALL expose tools list_tasks, get_task, create_task, update_task, add_comment, create_relation, list_tags and create_tag. Read tools SHALL be available to read and full bots; write tools SHALL require full permission. list_tasks SHALL default to kind task and accept kind event; create_task and update_task SHALL accept kind task or event.
 
 #### Scenario: Full bot reads and writes through MCP
 - **WHEN** a full bot calls search or list_tasks and then create_task over /mcp

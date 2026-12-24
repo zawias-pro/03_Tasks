@@ -16,6 +16,21 @@ The app SHALL expose these views: Inbox (non-deleted tasks with inbox true), Tod
 - **WHEN** a task has deleted_at set
 - **THEN** it appears in Usunięte and not in Inbox, Today, Dostępne teraz, Timeline or Wszystkie
 
+### Requirement: Kind filter
+Active views, tag counts, Timeline and search SHALL show tasks only by default and hide events. The Pokaż wydarzenia option SHALL reveal events alongside tasks in Wszystkie, tag-filtered lists, Timeline and search. Events SHALL remain visibly marked with the label Wydarzenie when shown, and Usunięte SHALL continue to show deleted events. The editor SHALL expose a Typ select with Zadanie and Wydarzenie for every task.
+
+#### Scenario: Search hides events by default
+- **WHEN** an event and a task match the search phrase
+- **THEN** only the task appears until the user checks Pokaż wydarzenia
+
+#### Scenario: Show events reveals them
+- **WHEN** the user checks Pokaż wydarzenia
+- **THEN** events appear in the list with the Wydarzenie label and their normal metadata
+
+#### Scenario: Event is edited like a task
+- **WHEN** the user changes an item to Wydarzenie in the editor
+- **THEN** it leaves the default task lists and remains available with due dates, tags, relations and comments when Pokaż wydarzenia is checked
+
 ### Requirement: Timeline by local due date
 Timeline SHALL show non-deleted tasks with due_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL be ordered by due_at and then title. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
 

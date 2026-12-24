@@ -6,7 +6,7 @@ Define a task's fields, allowed states, tags, relations, manual focus flags and 
 ## Requirements
 
 ### Requirement: Task fields and ownership
-Every task SHALL have an id, workspace, title, description, status, resolution, inbox flag, today flag, priority, tag ids, available_from, due_at, reminder fields, recurrence fields, completed_at, deleted_at, created and updated timestamps. A task SHALL belong to exactly one workspace, and its title SHALL be non-empty after trimming.
+Every task SHALL have an id, workspace, title, description, status, resolution, inbox flag, today flag, priority, kind, tag ids, available_from, due_at, reminder fields, recurrence fields, completed_at, deleted_at, created and updated timestamps. A task SHALL belong to exactly one workspace, and its title SHALL be non-empty after trimming.
 
 #### Scenario: Quick capture creates an open Inbox task
 - **WHEN** the user captures a trimmed title
@@ -56,6 +56,21 @@ A task priority SHALL be normal or high, defaulting to normal.
 #### Scenario: Only two priorities are accepted
 - **WHEN** a client sends a priority other than normal or high
 - **THEN** the write is rejected
+
+### Requirement: Task and event kind
+Every task SHALL have kind task or event, defaulting to task when omitted. An event SHALL support the same due dates, tags, reminders, cadence, relations, comments, resolution, deletion and audit history as a task. Kind SHALL change only through explicit editor or API writes, and cadence creation SHALL preserve the source kind.
+
+#### Scenario: New items default to task
+- **WHEN** a user captures a task or an API client creates a task without kind
+- **THEN** the stored kind is task
+
+#### Scenario: Event supports normal fields
+- **WHEN** a task is saved with kind event, due date, tags and a comment
+- **THEN** all of them are stored and visible in the editor and audit history
+
+#### Scenario: Cadence keeps kind
+- **WHEN** an event with cadence is completed
+- **THEN** the generated next task also has kind event
 
 ### Requirement: Manual Inbox and Today focus
 The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only through an explicit user edit. The Today flag SHALL be set only through an explicit user edit; due dates, availability dates and cadence creation SHALL never set or clear it.

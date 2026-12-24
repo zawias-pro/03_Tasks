@@ -11,6 +11,7 @@ import type {
   OutboxOperation,
   RecurrenceKind,
   RelationKind,
+  TaskKind,
   TaskPriority,
   TaskResolution,
   TaskStatus,
@@ -50,6 +51,8 @@ const normalizeRelationKind = (value: unknown): RelationKind => {
   return 'relates_to'
 }
 
+const normalizeKind = (value: unknown): TaskKind => (value === 'event' ? 'event' : 'task')
+
 const normalizeRemote = (record: RecordModel): LocalTask => {
   const raw = record as unknown as Record<string, unknown>
   return {
@@ -62,6 +65,7 @@ const normalizeRemote = (record: RecordModel): LocalTask => {
     inbox: raw.inbox === true,
     in_today: raw.in_today === true,
     priority: normalizePriority(raw.priority),
+    kind: normalizeKind(raw.kind),
     tags: list(raw.tags),
     available_from: str(raw.available_from),
     due_at: str(raw.due_at),
@@ -142,6 +146,7 @@ const editFields = (task: LocalTask) => ({
   inbox: task.inbox,
   in_today: task.in_today,
   priority: task.priority,
+  kind: task.kind || 'task',
   tags: task.tags,
   available_from: task.available_from,
   due_at: task.due_at,
