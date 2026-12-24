@@ -12,7 +12,7 @@ import { TaskEditor } from './tasks/TaskEditor.tsx'
 import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
-import { statusLabel, statusTone, tagTone } from './ui.ts'
+import { statusDot, statusLabel, tagTone } from './ui.ts'
 
 type View = 'inbox' | 'today' | 'available' | 'terms' | 'all' | 'deleted'
 type IconName =
@@ -29,6 +29,7 @@ type IconName =
   | 'bell'
   | 'menu'
   | 'check'
+  | 'flag'
 
 type ToastMessage = {
   id: number
@@ -93,6 +94,12 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   check: <path d="M5 12l5 5L20 7" />,
+  flag: (
+    <>
+      <path d="M5 21V4" />
+      <path d="M5 5c3-2 5 2 9 0v8c-4 2-6-2-9 0" />
+    </>
+  ),
 }
 
 const Icon = ({ name, className = 'size-4' }: { name: IconName; className?: string }) => (
@@ -169,6 +176,29 @@ const pushButtonLabel = (ready: boolean, busy: boolean) => {
   if (ready) return 'Push włączony'
   if (busy) return 'Włączam...'
   return 'Powiadomienia'
+}
+
+type DueState = 'overdue' | 'today' | 'normal' | 'none'
+
+const dueStateFor = (dueDate: string, status: string, today: string): DueState => {
+  if (!dueDate) return 'none'
+  if (status === 'done') return 'normal'
+  if (dueDate < today) return 'overdue'
+  if (dueDate === today) return 'today'
+  return 'normal'
+}
+
+const dueStateClasses: Record<DueState, string> = {
+  overdue: 'font-semibold text-danger',
+  today: 'font-semibold text-accent',
+  normal: 'text-muted',
+  none: 'text-muted',
+}
+
+const dueDateLabel = (dueDate: string, state: DueState) => {
+  if (state === 'overdue') return `Po terminie: ${dueDate}`
+  if (state === 'today') return 'Dziś'
+  return dueDate
 }
 
 const App = () => {
@@ -716,42 +746,42 @@ const App = () => {
               const taskTags = (task.tags ?? [])
                 .map((tagId) => tagById.get(tagId))
                 .filter((tag): tag is LocalTag => Boolean(tag))
-              const hasMeta = Boolean(task.due_at) || taskTags.length > 0 || task.status !== 'open'
+              const dueDate = task.due_at ? task.due_at.slice(0, 10) : ''
+              const dueState = dueStateFor(dueDate, task.status, today)
+              const hasMeta = Boolean(dueDate) || taskTags.length > 0 || task.status !== 'open' || task.priority === 'high'
               return (
                 <li key={task.id}>
                   <button
                     type="button"
                     data-status={task.status}
                     onClick={() => setSelectedId(task.id)}
-                    className={`group flex w-full items-start gap-3 rounded-2xl border bg-panel px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm ${
-                      task.priority === 'high' ? 'border-line border-l-4 border-l-accent' : 'border-line'
-                    }`}
+                    className="group flex w-full items-start gap-3 rounded-2xl border border-line bg-panel px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        {task.priority === 'high' ? (
-                          <span
-                            className="size-1.5 shrink-0 rounded-full bg-accent"
-                            aria-label="Wysoki priorytet"
-                            title="Wysoki priorytet"
-                          />
-                        ) : null}
-                        <span className="min-w-0 break-words text-[15px] font-medium leading-snug text-ink transition group-hover:text-accent">
-                          {task.title}
-                        </span>
+                      <span className="block min-w-0 break-words text-[15px] font-medium leading-snug text-ink transition group-hover:text-accent">
+                        {task.title}
                       </span>
                       {hasMeta ? (
-                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                           {task.status !== 'open' ? (
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusTone(task.status)}`}
-                            >
+                            <span className="inline-flex items-center gap-1.5 text-[12px] text-ink/80">
+                              <span className={`size-2 rounded-full ${statusDot(task.status)}`} />
                               {statusLabel(task.status)}
                             </span>
                           ) : null}
-                          {task.due_at ? (
-                            <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-muted">
-                              Termin {task.due_at.slice(0, 10)}
+                          {dueDate ? (
+                            <span
+                              title={dueDate}
+                              className={`inline-flex items-center gap-1 text-[12px] ${dueStateClasses[dueState]}`}
+                            >
+                              <Icon name="terms" className="size-3.5" />
+                              {dueDateLabel(dueDate, dueState)}
+                            </span>
+                          ) : null}
+                          {task.priority === 'high' ? (
+                            <span className="inline-flex items-center gap-1 text-[12px] font-medium text-accent">
+                              <Icon name="flag" className="size-3.5" />
+                              Ważne
                             </span>
                           ) : null}
                           {taskTags.slice(0, 3).map((tag) => {
@@ -759,15 +789,15 @@ const App = () => {
                             return (
                               <span
                                 key={tag.id}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${tone.chip}`}
+                                className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[12px] font-medium text-ink/80"
                               >
                                 <span className={`size-1.5 rounded-full ${tone.dot}`} />
-                                {tag.name}
+                                #{tag.name}
                               </span>
                             )
                           })}
                           {taskTags.length > 3 ? (
-                            <span className="text-[11px] text-muted">+{taskTags.length - 3}</span>
+                            <span className="text-[12px] text-muted">+{taskTags.length - 3}</span>
                           ) : null}
                         </span>
                       ) : null}

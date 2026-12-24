@@ -21,15 +21,21 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 - **THEN** the search field replaces the view title row, and closing it clears and hides the field
 
 ### Requirement: Calm task list
-Task cards SHALL show the title and only the metadata that exists for the task: status only when not open, due date when set, and up to three tags with an overflow count. Task cards SHALL NOT preview the description. The capture row SHALL be a single compact line with one primary Dodaj action, and the main content SHALL NOT repeat a product eyebrow above the view heading.
+Task cards SHALL show the title and only the metadata that exists for the task: status only when not open, due date when set, priority only when high, and up to three tags with an overflow count. Task cards SHALL NOT preview the description. The capture row SHALL be a single compact line with one primary Dodaj action, and the main content SHALL NOT repeat a product eyebrow above the view heading.
+
+Metadata SHALL use distinct visual grammar so status, due date, priority and tags are not interchangeable pills: status SHALL be a coloured dot followed by its word with no pill; due date SHALL be a calendar icon followed by text with no background and SHALL say Dziś or Po terminie when applicable; high priority SHALL be a flag icon followed by Ważne; tags SHALL be #name in a thin outline with a small coloured dot and dark text.
 
 #### Scenario: Open task with no metadata
 - **WHEN** a task is open with no due date and no tags
-- **THEN** its card shows only the title and priority marker if high, without a status pill or description preview
+- **THEN** its card shows only the title, without a status word or description preview
+
+#### Scenario: Task metadata is distinguishable
+- **WHEN** a task is in progress, due today, high priority and has tags
+- **THEN** status renders as a coloured dot and word, due date as a calendar icon with Dziś, priority as a flag with Ważne, and each tag as #name with a coloured dot inside a thin outline
 
 #### Scenario: Task with many tags
 - **WHEN** a task has five tags
-- **THEN** its card shows three tag chips and a +2 indicator
+- **THEN** its card shows three #name tags and a +2 indicator
 
 ### Requirement: Operation confirmations
 Every successful write operation SHALL show a short confirmation toast: Dodano zadanie after capture, Zapisano zmiany after saving a task, Usunięto zadanie with a Cofnij action after soft delete, Przywrócono zadanie after restore, plus confirmations for adding a tag, relation, comment or follow-up. A failed push action SHALL show an error toast. Toasts SHALL be announced in a live region and SHALL dismiss automatically.

@@ -111,6 +111,174 @@ const eventLabel = (event: LocalEvent) => {
   return event.action
 }
 
+type EventChange = {
+  label: string
+  before?: string
+  after?: string
+  text?: string
+}
+
+const statusHistoryLabels: Record<string, string> = {
+  open: 'Otwarte',
+  in_progress: 'W trakcie',
+  done: 'Zrobione',
+}
+const resolutionHistoryLabels: Record<string, string> = {
+  completed: 'Wykonane',
+  "won't_do": "Odrzucone (won't do)",
+  duplicate: 'Duplikat',
+}
+const priorityHistoryLabels: Record<string, string> = {
+  normal: 'Standardowy',
+  high: 'Wysoki',
+}
+const recurrenceHistoryLabels: Record<string, string> = {
+  none: 'Brak',
+  after_completion: 'Co N dni po ukończeniu',
+  weekdays: 'W wybrane dni tygodnia',
+  day_of_month: 'W wybrany dzień miesiąca',
+  yearly: 'Co rok w dacie MM-DD',
+}
+const weekdayHistoryLabels: Record<string, string> = {
+  mon: 'pn',
+  tue: 'wt',
+  wed: 'śr',
+  thu: 'cz',
+  fri: 'pt',
+  sat: 'sb',
+  sun: 'nd',
+}
+
+const parseSnapshot = (raw: string) => {
+  if (!raw) return null
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>
+  } catch {
+    return null
+  }
+  return null
+}
+
+const snapshotText = (value: unknown) => {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map((item) => String(item)).join(', ')
+  return JSON.stringify(value)
+}
+
+const shortValue = (value: unknown, max = 70) => {
+  const text = snapshotText(value)
+  if (!text) return 'brak'
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text
+}
+
+const dateHistoryValue = (value: unknown) => {
+  const text = snapshotText(value)
+  return text ? shortDate(text) : 'brak'
+}
+
+const booleanHistoryValue = (value: unknown) => {
+  if (value === true) return 'Tak'
+  if (value === false) return 'Nie'
+  return 'brak'
+}
+
+const actorHistoryLabel = (event: LocalEvent) => {
+  if (event.actor_kind === 'bot') return `${event.actor_name || event.actor_kind} (bot)`
+  if (event.actor_kind === 'system') return 'System'
+  return event.actor_name || event.actor_kind || 'Nieznany'
+}
+
+const eventChanges = (event: LocalEvent, tags: LocalTag[]): EventChange[] => {
+  if (event.action !== 'tasks.update') return []
+  const before = parseSnapshot(event.before_json)
+  const after = parseSnapshot(event.after_json)
+  if (!before || !after) return []
+
+  const changes: EventChange[] = []
+  const fields: Array<{ key: string; label: string; format: (value: unknown) => string }> = [
+    { key: 'title', label: 'Tytuł', format: (value) => shortValue(value, 60) },
+    { key: 'description', label: 'Opis', format: (value) => shortValue(value, 80) },
+    { key: 'status', label: 'Status', format: (value) => statusHistoryLabels[snapshotText(value)] ?? shortValue(value) },
+    {
+      key: 'resolution',
+      label: 'Rozwiązanie',
+      format: (value) => resolutionHistoryLabels[snapshotText(value)] ?? shortValue(value),
+    },
+    { key: 'priority', label: 'Priorytet', format: (value) => priorityHistoryLabels[snapshotText(value)] ?? shortValue(value) },
+    { key: 'inbox', label: 'Inbox', format: booleanHistoryValue },
+    { key: 'in_today', label: 'Today', format: booleanHistoryValue },
+    { key: 'available_from', label: 'Dostępne od', format: dateHistoryValue },
+    { key: 'due_at', label: 'Termin', format: dateHistoryValue },
+    { key: 'reminder_at', label: 'Przypomnienie', format: dateHistoryValue },
+    {
+      key: 'reminder_repeat_minutes',
+      label: 'Powtarzanie przypomnienia',
+      format: (value) => {
+        const count = Number(snapshotText(value))
+        return count > 0 ? `co ${count} min` : 'brak'
+      },
+    },
+    {
+      key: 'recurrence_kind',
+      label: 'Kadencja',
+      format: (value) => recurrenceHistoryLabels[snapshotText(value)] ?? shortValue(value),
+    },
+    {
+      key: 'recurrence_interval',
+      label: 'Interwał kadencji',
+      format: (value) => {
+        const count = Number(snapshotText(value))
+        return count > 0 ? `co ${count} dni` : 'brak'
+      },
+    },
+    {
+      key: 'recurrence_weekdays',
+      label: 'Dni tygodnia',
+      format: (value) => {
+        if (!Array.isArray(value) || value.length === 0) return 'brak'
+        return value.map((item) => weekdayHistoryLabels[String(item)] ?? String(item)).join(', ')
+      },
+    },
+    {
+      key: 'recurrence_day',
+      label: 'Dzień miesiąca',
+      format: (value) => {
+        const day = Number(snapshotText(value))
+        return day > 0 ? String(day) : 'brak'
+      },
+    },
+    { key: 'recurrence_anchor', label: 'Data roczna', format: (value) => shortValue(value, 10) },
+  ]
+
+  for (const field of fields) {
+    const oldText = field.format(before[field.key])
+    const newText = field.format(after[field.key])
+    if (oldText !== newText) changes.push({ label: field.label, before: oldText, after: newText })
+  }
+
+  const tagName = (id: string) => {
+    const found = tags.find((tag) => tag.id === id)
+    return found ? `#${found.name}` : id
+  }
+  const oldTags = Array.isArray(before.tags) ? before.tags.map(String) : []
+  const newTags = Array.isArray(after.tags) ? after.tags.map(String) : []
+  const oldSet = new Set(oldTags)
+  const newSet = new Set(newTags)
+  const added = [...newSet].filter((id) => !oldSet.has(id)).map(tagName)
+  const removed = [...oldSet].filter((id) => !newSet.has(id)).map(tagName)
+  if (added.length > 0 || removed.length > 0) {
+    const parts: string[] = []
+    if (added.length > 0) parts.push(`dodano ${added.join(', ')}`)
+    if (removed.length > 0) parts.push(`usunięto ${removed.join(', ')}`)
+    changes.push({ label: 'Tagi', text: parts.join('; ') })
+  }
+
+  return changes
+}
+
 const CloseIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-5" aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
@@ -135,6 +303,7 @@ const TaskEditor = ({
   onCreateComment,
 }: Props) => {
   const [tab, setTab] = useState<EditorTab>('details')
+  const [historyExpanded, setHistoryExpanded] = useState(false)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
   const [status, setStatus] = useState<TaskStatus>(task.status)
@@ -175,6 +344,8 @@ const TaskEditor = ({
   const sortedTags = [...allTags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
   const sortedComments = [...comments].sort((left, right) => left.created.localeCompare(right.created))
   const sortedEvents = [...events].sort((left, right) => right.created.localeCompare(left.created))
+  const visibleEvents = historyExpanded ? sortedEvents.slice(0, 40) : sortedEvents.slice(0, 5)
+  const hiddenHistoryCount = Math.min(sortedEvents.length, 40) - 5
 
   const handleStatus = (value: TaskStatus) => {
     setStatus(value)
@@ -499,13 +670,15 @@ const TaskEditor = ({
                         return (
                           <label
                             key={tag.id}
-                            className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                              selected ? tone.chip : 'border-line bg-panel text-muted hover:border-ink/20 hover:text-ink'
+                            className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition ${
+                              selected
+                                ? 'border-accent/50 bg-accent-soft text-ink'
+                                : 'border-line bg-panel text-muted hover:border-ink/20 hover:text-ink'
                             }`}
                           >
                             <input type="checkbox" checked={selected} onChange={() => toggleTag(tag.id)} className="sr-only" />
                             <span className={`size-2 rounded-full ${tone.dot}`} />
-                            {tag.name}
+                            <span>#{tag.name}</span>
                           </label>
                         )
                       })}
@@ -752,20 +925,56 @@ const TaskEditor = ({
                   <section className="rounded-2xl border border-line bg-paper/40 p-4">
                     <p className="mb-3 text-sm font-semibold">Historia zmian</p>
                     {sortedEvents.length > 0 ? (
-                      <ol className="space-y-2.5">
-                        {sortedEvents.slice(0, 40).map((event) => (
-                          <li key={event.id} className="flex items-start gap-2.5 text-xs">
-                            <span className="mt-1 size-1.5 shrink-0 rounded-full bg-accent/70" />
-                            <span className="leading-relaxed text-muted">
-                              <span className="font-medium text-ink">{eventLabel(event)}</span>
-                              {', '}
-                              {event.actor_name || event.actor_kind}
-                              {', '}
-                              {shortDate(event.created)}
-                            </span>
-                          </li>
-                        ))}
-                      </ol>
+                      <>
+                        <ol className="space-y-2.5">
+                          {visibleEvents.map((event) => {
+                            const changes = eventChanges(event, sortedTags)
+                            return (
+                              <li key={event.id} className="rounded-xl border border-line bg-panel px-3.5 py-3">
+                                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                  <span className="text-xs font-medium text-ink">{actorHistoryLabel(event)}</span>
+                                  <span className="text-[11px] text-muted">{shortDate(event.created)}</span>
+                                </div>
+                                <p className="mt-1 text-sm font-medium text-ink">{eventLabel(event)}</p>
+                                {changes.length > 0 ? (
+                                  <ul className="mt-1.5 space-y-1">
+                                    {changes.map((change, index) => (
+                                      <li
+                                        key={`${event.id}-${index}`}
+                                        className="text-[13px] leading-relaxed text-ink/85"
+                                      >
+                                        {change.text ? (
+                                          <span>
+                                            <span className="font-medium">{change.label}:</span> {change.text}
+                                          </span>
+                                        ) : (
+                                          <span>
+                                            <span className="font-medium">{change.label}:</span>{' '}
+                                            <span className="text-muted">{change.before}</span>
+                                            <span className="mx-1 text-muted" aria-hidden="true">
+                                              →
+                                            </span>
+                                            <span className="font-medium text-ink">{change.after}</span>
+                                          </span>
+                                        )}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : null}
+                              </li>
+                            )
+                          })}
+                        </ol>
+                        {sortedEvents.length > 5 ? (
+                          <button
+                            type="button"
+                            onClick={() => setHistoryExpanded((current) => !current)}
+                            className="mt-3 rounded-xl border border-line bg-panel px-3 py-2 text-xs font-medium text-muted transition hover:text-ink"
+                          >
+                            {historyExpanded ? 'Pokaż mniej' : `Pokaż wcześniejsze (${hiddenHistoryCount})`}
+                          </button>
+                        ) : null}
+                      </>
                     ) : (
                       <p className="text-xs text-muted">Brak historii dla tego zadania.</p>
                     )}

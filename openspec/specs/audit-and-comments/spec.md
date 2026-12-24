@@ -41,3 +41,14 @@ Comments SHALL be stored in the comments collection with task, workspace, body, 
 #### Scenario: History is read-only
 - **WHEN** the user opens the history section of a task
 - **THEN** the entries show what happened, who did it and when, and there is no control to edit or delete an event
+
+### Requirement: Readable change history
+The task editor SHALL render each audited event as a card whose top line names the actor and timestamp, followed by the action in Polish. For a task update, the card SHALL compare before_json and after_json, list only changed fields using human labels, show the old value muted and the new value emphasized, describe tag changes as dodano or usunięto with #names, truncate long description previews, and never show raw JSON. The activity view SHALL show the five newest events by default and offer a Pokaż wcześniejsze button with the remaining count.
+
+#### Scenario: Edited task history lists changed fields
+- **WHEN** a user saves an update that changes the title, status and assigns a tag
+- **THEN** the history card lists Tytuł with old and new values, Status with old and new values, and Tagi with dodano #name, while unchanged fields do not appear
+
+#### Scenario: Long history is progressive
+- **WHEN** a task has more than five audit events
+- **THEN** five newest history cards are shown and a Pokaż wcześniejsze button reveals the rest
