@@ -2,6 +2,10 @@
 
 PWA for fast task capture, an explicit Inbox, relations, cadences, follow-ups, reminders and an auditable history. Proof of concept first; requirements are expected to change after real use.
 
+## Requirements
+
+Behaviour requirements live in [`openspec/specs/`](openspec/specs/) in OpenSpec format: each capability has a `spec.md` with `SHALL` requirements and `WHEN`/`THEN` scenarios. The project context and rules are in [`openspec/config.yaml`](openspec/config.yaml); run `npm run specs:check` to validate the tree.
+
 ## Status
 
 Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, tags/relations/follow-up, cadences, Web Push worker, bot tokens and MCP. Automated checks cover PocketBase hook integration and Cypress E2E against real PocketBase + Vite.
@@ -17,7 +21,7 @@ Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, ta
 ### Step 2: offline capture and Inbox
 
 - Capture accepts only a title and writes immediately to IndexedDB (Dexie), even with no network or VPN.
-- Inbox, all active tasks and soft-deleted tasks are views over the local store. Editing, status, resolution, priority, Inbox flag, hide and restore all queue an outbox mutation first.
+- Inbox, all active tasks and soft-deleted tasks are views over the local store. Editing, status, resolution, priority, Inbox flag, delete and restore all queue an outbox mutation first.
 - The outbox coalesces pending changes per task and drains sequentially to PocketBase, sending explicit client-generated ids so offline creations are idempotent.
 - The app logs in with a PocketBase user, reuses the user's workspace or creates `Osobisty`, pulls tasks when online, and shows pending sync count/status.
 
@@ -25,7 +29,7 @@ Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, ta
 
 - Tasks have a manual `in_today` flag. `Today` only shows tasks explicitly added there; cadence and due tasks never enter Today automatically.
 - Completing a task with `recurrence_kind` other than `none` and `resolution=completed` creates a new task linked by `follows`, copies tags/priority/reminder settings, sets `inbox=false` and computes `available_from` for `after_completion`, `weekdays`, `day_of_month` and `yearly`.
-- Views: `Inbox`, `Today`, `Dostępne` (available_from reached), `Terminy` (due_at set), `Wszystkie`, `Usunięte`.
+- Views: `Inbox`, `Today`, `Dostępne teraz` (available_from reached), `Terminy` (due_at set), `Wszystkie`, `Usunięte`.
 - Tags, typed relations (`relates_to`, `follows`, `blocked`), follow-up creation, comments and full task history are editable offline and drain through the shared Dexie outbox.
 - The task editor supports description, priority, Inbox/Today flags, available_from, due_at, reminder datetime and repeat interval, tags, relations, follow-up, comments, history and all recurrence kinds.
 
@@ -49,7 +53,8 @@ POCKETBASE_BIN=/path/to/pocketbase npm run test:e2e
 ```
 
 - `npm test`: PocketBase schema, audit, soft delete, cadence creation for all four recurrence kinds, push subscription isolation, bot token/session/whoami, actor attribution and read-only bot rejection.
-- `npm run test:e2e`: Cypress against real PocketBase + Vite: capture/edit/status validation/tags/comments/follow-up/history/hide/restore, offline capture then sync, cadence next task after completion. The runner starts PocketBase and Vite on random ports, creates the owner user, and uses headless Chrome (with Xvfb on Linux).
+- `npm run specs:check`: validates `openspec/specs/` headings, `SHALL` requirements, `WHEN`/`THEN` scenarios and banned copy.
+- `npm run test:e2e`: Cypress against real PocketBase + Vite: capture/edit/status validation/tags/comments/follow-up/history/delete/restore, offline capture then sync, cadence next task after completion. The runner starts PocketBase and Vite on random ports, creates the owner user, and uses headless Chrome (with Xvfb on Linux).
 
 ## Deployment
 

@@ -1,0 +1,45 @@
+schema: spec-driven
+
+# Project context: constraints that must guide every OpenSpec artifact.
+context: |
+  03_Tasks is an offline-first personal task PWA built with React, Vite, TypeScript,
+  Tailwind, Dexie/IndexedDB, PocketBase, a Node Web Push worker and an MCP server.
+  Product principles every change must respect:
+  - Offline-first: the local Dexie store is the source of truth for every view and
+    every edit; capture, editing and queuing must work with no network or VPN.
+  - Manual focus: Inbox is left only by an explicit user action; Today contains only
+    tasks explicitly added by the user. Due dates and cadences never enter Today.
+  - Deliberate state: status is open, in_progress or done; done requires a
+    resolution (completed, won't_do, duplicate); blocked is a relation, not a status.
+  - Tags over projects: tasks are organised with tags and typed relations
+    (relates_to, follows, blocked); relations never change status automatically.
+  - Auditability: append-only events record who changed what and when for humans,
+    bots and system actions; comments are separate from history.
+  - Workspaces: every record belongs to a workspace; the MVP provides owner access
+    and owner-linked bots with read or full permission.
+  - Private deployment: the app runs behind a private NetBird route with no public
+    listener; releases are semver-tagged GHCR images of the four containers.
+  - Copy: user-visible text must not contain the middle dot character (U+00B7).
+  Specs describe behaviour, not implementation. Each capability lives in a flat
+  directory under openspec/specs/<capability>/spec.md.
+
+rules:
+  proposal:
+    - State explicitly what is out of scope.
+    - Flag any new mandatory environment variable or breaking change to the API, data model or audit event shape as BREAKING.
+  specs:
+    - Requirements use SHALL; every requirement has at least one #### Scenario with WHEN and THEN.
+    - Every requirement that touches task data states offline behaviour and sync behaviour.
+    - Every new API or MCP capability states an authentication scenario and an error scenario.
+  design:
+    - Record data model impact, including PocketBase migrations, hooks and sync normalizers.
+    - Keep dependencies minimal and record any new runtime requirement in README.md and zepec.
+  tasks:
+    - Each task names the test, command or observable check that verifies it.
+operations:
+  apply:
+    guidance:
+      - Run npm run lint, npm run specs:check, npm test, npm run build and npm run test:e2e before marking the last task done.
+  archive:
+    guidance:
+      - Keep specs, README.md and deployment documentation in sync with user-visible behaviour.

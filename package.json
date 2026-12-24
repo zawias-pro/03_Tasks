@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "specs:check": "node scripts/specs-check.mjs",
     "preview": "vite preview",
     "test": "node --test",
     "test:e2e": "node scripts/e2e.mjs"
