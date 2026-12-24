@@ -59,7 +59,7 @@ const weekdayOptions = [
 
 const editorTabs: Array<{ id: EditorTab; label: string }> = [
   { id: 'details', label: 'Zadanie' },
-  { id: 'schedule', label: 'Terminy' },
+  { id: 'schedule', label: 'Harmonogram' },
   { id: 'links', label: 'Relacje' },
   { id: 'activity', label: 'Aktywność' },
 ]
@@ -280,8 +280,8 @@ const eventChanges = (event: LocalEvent, tags: LocalTag[]): EventChange[] => {
   return changes
 }
 
-const CloseIcon = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className="size-5" aria-hidden="true">
+const CloseIcon = ({ className = 'size-5' }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
     <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
   </svg>
 )
@@ -327,6 +327,8 @@ const TaskEditor = ({
   const [recurrenceDay, setRecurrenceDay] = useState(String(task.recurrence_day > 0 ? task.recurrence_day : ''))
   const [recurrenceAnchor, setRecurrenceAnchor] = useState(task.recurrence_anchor ?? '')
   const [tagName, setTagName] = useState('')
+  const [tagPickerOpen, setTagPickerOpen] = useState(false)
+  const [tagQuery, setTagQuery] = useState('')
   const [tagBusy, setTagBusy] = useState(false)
   const [relationKind, setRelationKind] = useState<RelationKind>('relates_to')
   const [relationTarget, setRelationTarget] = useState('')
@@ -343,6 +345,9 @@ const TaskEditor = ({
   const taskRelations = relations.filter((relation) => relation.from_task === task.id || relation.to_task === task.id)
   const otherTasks = allTasks.filter((candidate) => candidate.id !== task.id && !candidate.deleted_at)
   const sortedTags = [...allTags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
+  const selectedTagList = sortedTags.filter((tag) => selectedTags.includes(tag.id))
+  const tagSearch = tagQuery.trim().toLocaleLowerCase('pl')
+  const filteredTags = sortedTags.filter((tag) => !tagSearch || tag.name.toLocaleLowerCase('pl').includes(tagSearch))
   const sortedComments = [...comments].sort((left, right) => left.created.localeCompare(right.created))
   const sortedEvents = [...events].sort((left, right) => right.created.localeCompare(left.created))
   const visibleEvents = historyExpanded ? sortedEvents.slice(0, 40) : sortedEvents.slice(0, 5)
@@ -584,21 +589,141 @@ const TaskEditor = ({
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
               {tab === 'details' ? (
                 <div className="space-y-5">
-                  <div className="space-y-4">
-                    <label className="block">
-                      <span className={labelClass}>Tytuł</span>
-                      <input value={title} onChange={(event) => setTitle(event.target.value)} className={fieldClass} />
-                    </label>
-                    <label className="block">
-                      <span className={labelClass}>Opis</span>
-                      <textarea
-                        value={description}
-                        onChange={(event) => setDescription(event.target.value)}
-                        rows={4}
-                        className={`${fieldClass} resize-y`}
+                  <label className="block">
+                    <span className={labelClass}>Tytuł</span>
+                    <input value={title} onChange={(event) => setTitle(event.target.value)} className={fieldClass} />
+                  </label>
+
+                  <section className="min-w-0 rounded-2xl border border-line bg-paper/40 p-4">
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold">Tagi</p>
+                        <p className="text-xs text-muted">Wybierz tagi albo dodaj nowy.</p>
+                      </div>
+                      <span className="rounded-full bg-panel px-2 py-0.5 text-[10px] font-semibold text-muted">{selectedTags.length} wybrane</span>
+                    </div>
+                    {selectedTagList.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {selectedTagList.map((tag) => {
+                          const tone = tagTone(tag.name)
+                          return (
+                            <span
+                              key={tag.id}
+                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-1 text-sm font-medium text-ink"
+                            >
+                              <span className={`size-2 rounded-full ${tone.dot}`} />
+                              <span className="max-w-52 truncate">#{tag.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleTag(tag.id)}
+                                aria-label={`Usuń tag ${tag.name}`}
+                                className="ml-0.5 grid size-7 shrink-0 place-items-center rounded-md text-muted transition hover:bg-panel hover:text-ink"
+                              >
+                                <CloseIcon className="size-3.5" />
+                              </button>
+                            </span>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <p className="rounded-xl border border-dashed border-line bg-panel px-3 py-2.5 text-xs text-muted">Brak wybranych tagów.</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setTagPickerOpen((open) => !open)}
+                      aria-expanded={tagPickerOpen}
+                      className={`${secondaryButton} mt-3 w-full sm:w-auto`}
+                    >
+                      {tagPickerOpen ? 'Zwiń tagi' : 'Wybierz tagi'}
+                    </button>
+                    {tagPickerOpen ? (
+                      <div className="mt-3 min-w-0 rounded-xl border border-line bg-panel p-2.5">
+                        <input
+                          value={tagQuery}
+                          onChange={(event) => setTagQuery(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') event.preventDefault()
+                          }}
+                          placeholder="Szukaj tagu..."
+                          aria-label="Szukaj tagu"
+                          className={`${fieldClass} py-2`}
+                        />
+                        <div className="mt-2 max-h-72 space-y-1 overflow-y-auto pr-1">
+                          {filteredTags.map((tag) => {
+                            const tone = tagTone(tag.name)
+                            const selected = selectedTags.includes(tag.id)
+                            return (
+                              <button
+                                key={tag.id}
+                                type="button"
+                                onClick={() => toggleTag(tag.id)}
+                                aria-pressed={selected}
+                                className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm transition ${
+                                  selected
+                                    ? 'border-accent/40 bg-accent-soft font-medium text-ink'
+                                    : 'border-transparent text-ink hover:border-line hover:bg-paper'
+                                }`}
+                              >
+                                <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
+                                <span className="min-w-0 flex-1 truncate">#{tag.name}</span>
+                                {selected ? <span className="text-xs font-semibold text-accent">Wybrany</span> : null}
+                              </button>
+                            )
+                          })}
+                          {filteredTags.length === 0 ? <p className="px-2 py-3 text-xs text-muted">Brak pasujących tagów.</p> : null}
+                        </div>
+                      </div>
+                    ) : null}
+                    <div className="mt-3 flex gap-2">
+                      <input
+                        value={tagName}
+                        onChange={(event) => setTagName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            void handleAddTag()
+                          }
+                        }}
+                        placeholder="Nowy tag"
+                        className={`${fieldClass} min-w-0 flex-1 py-2`}
                       />
+                      <button type="button" onClick={handleAddTag} className={secondaryButton}>
+                        {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
+                      </button>
+                    </div>
+                  </section>
+
+                  <div className="min-w-0">
+                    <label htmlFor="task-due-at" className={labelClass}>
+                      Termin
                     </label>
+                    <input
+                      id="task-due-at"
+                      type="datetime-local"
+                      value={dueAt}
+                      onChange={(event) => setDueAt(event.target.value)}
+                      className={fieldClass}
+                    />
+                    {dueAt ? (
+                      <button
+                        type="button"
+                        onClick={() => setDueAt('')}
+                        className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                      >
+                        Wyczyść termin
+                      </button>
+                    ) : null}
                   </div>
+
+                  <label className="block">
+                    <span className={labelClass}>Opis</span>
+                    <textarea
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                      rows={3}
+                      className={`${fieldClass} resize-y`}
+                    />
+                  </label>
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="block">
@@ -655,55 +780,13 @@ const TaskEditor = ({
                       </span>
                     </label>
                   </div>
-
-                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold">Tagi</p>
-                        <p className="text-xs text-muted">Kliknij, aby przypisać lub odpiąć.</p>
-                      </div>
-                      <span className="rounded-full bg-panel px-2 py-0.5 text-[10px] font-semibold text-muted">{selectedTags.length} wybrane</span>
-                    </div>
-                    <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto pr-1">
-                      {sortedTags.map((tag) => {
-                        const tone = tagTone(tag.name)
-                        const selected = selectedTags.includes(tag.id)
-                        return (
-                          <label
-                            key={tag.id}
-                            className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium transition ${
-                              selected
-                                ? 'border-accent/50 bg-accent-soft text-ink'
-                                : 'border-line bg-panel text-muted hover:border-ink/20 hover:text-ink'
-                            }`}
-                          >
-                            <input type="checkbox" checked={selected} onChange={() => toggleTag(tag.id)} className="sr-only" />
-                            <span className={`size-2 rounded-full ${tone.dot}`} />
-                            <span>#{tag.name}</span>
-                          </label>
-                        )
-                      })}
-                      {sortedTags.length === 0 ? <p className="text-xs text-muted">Brak tagów.</p> : null}
-                    </div>
-                    <div className="mt-3 flex gap-2">
-                      <input
-                        value={tagName}
-                        onChange={(event) => setTagName(event.target.value)}
-                        placeholder="Nowy tag"
-                        className={`${fieldClass} min-w-0 flex-1 py-2`}
-                      />
-                      <button type="button" onClick={handleAddTag} className={secondaryButton}>
-                        {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
-                      </button>
-                    </div>
-                  </section>
                 </div>
               ) : null}
 
               {tab === 'schedule' ? (
                 <div className="space-y-5">
                   <section className="min-w-0 rounded-2xl border border-line bg-paper/40 p-4">
-                    <p className="mb-4 text-sm font-semibold">Terminy i przypomnienia</p>
+                    <p className="mb-4 text-sm font-semibold">Dostępność i przypomnienie</p>
                     <div className="grid min-w-0 gap-4 sm:grid-cols-2">
                       <div className="min-w-0">
                         <label htmlFor="task-available-from" className={labelClass}>
@@ -723,27 +806,6 @@ const TaskEditor = ({
                             className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
                           >
                             Wyczyść datę
-                          </button>
-                        ) : null}
-                      </div>
-                      <div className="min-w-0">
-                        <label htmlFor="task-due-at" className={labelClass}>
-                          Termin
-                        </label>
-                        <input
-                          id="task-due-at"
-                          type="datetime-local"
-                          value={dueAt}
-                          onChange={(event) => setDueAt(event.target.value)}
-                          className={fieldClass}
-                        />
-                        {dueAt ? (
-                          <button
-                            type="button"
-                            onClick={() => setDueAt('')}
-                            className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
-                          >
-                            Wyczyść termin
                           </button>
                         ) : null}
                       </div>

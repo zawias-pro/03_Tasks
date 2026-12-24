@@ -83,18 +83,26 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Task editor panel
-Opening a task SHALL open an editor panel that occupies the right side on desktop and the full sheet on phones. The panel SHALL keep its header with a close button and its footer with save and delete actions visible while the middle content scrolls. The editor SHALL group fields into tabs Zadanie, Terminy, Relacje and Aktywność. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder field SHALL offer a visible clear control.
+Opening a task SHALL open the same editor panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL keep its header with a close button and its footer with save and delete actions visible while the middle content scrolls. The editor SHALL group fields into tabs Zadanie, Harmonogram, Relacje and Aktywność. The Zadanie tab SHALL show title, tags and due date before description, status, priority and Inbox/Today flags. The tag picker SHALL expand on demand with a search field and tag rows at least 44 px high, and selected tags SHALL appear as removable chips. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder field SHALL offer a visible clear control.
 
 #### Scenario: Close button stays visible while scrolling
 - **WHEN** the user opens a long task and scrolls the editor content
 - **THEN** the header with the close button and the footer with Zapisz and Usuń remain visible
 
+#### Scenario: First tab focuses on organization
+- **WHEN** the user opens a task from Inbox or from another list
+- **THEN** the same editor opens with title, tags and due date above description, status, priority and Inbox/Today flags
+
+#### Scenario: Tag picker is spacious
+- **WHEN** the user opens Wybierz tagi
+- **THEN** a search field and tag rows at least 44 px high appear, selecting a tag adds a removable chip, and the search filters tags by name
+
 #### Scenario: Sections are separated
-- **WHEN** the user opens the Terminy tab
-- **THEN** only dates, reminder and cadence fields are shown, while title, description, status, priority, tags, relations and activity stay available on their own tabs
+- **WHEN** the user opens the Harmonogram tab
+- **THEN** only dostępność, reminder, repeat and cadence fields are shown, while title, tags, due date, description, status, priority, Inbox/Today, relations and activity stay on their own tabs
 
 #### Scenario: Date controls fit the phone sheet
-- **WHEN** the user opens the Terminy tab on a narrow phone
+- **WHEN** the user opens a task with a due date on a narrow phone
 - **THEN** the date and time inputs stay inside the editor width without horizontal overflow
 
 #### Scenario: Clear a due date

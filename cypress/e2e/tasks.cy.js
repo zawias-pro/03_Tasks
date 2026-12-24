@@ -60,7 +60,13 @@ describe('03_Tasks E2E', () => {
 
     cy.get('[role="dialog"] input[placeholder="Nowy tag"]').type('Praca').should('have.value', 'Praca')
     cy.get('[role="dialog"]').contains('button', 'Dodaj tag').click()
-    cy.get('[role="dialog"]').contains('label', 'Praca').find('input[type="checkbox"]').should('be.checked')
+    cy.get('[role="dialog"] button[aria-label="Usuń tag Praca"]').should('be.visible')
+    cy.get('[role="dialog"]').contains('button', 'Wybierz tagi').click()
+    cy.get('[role="dialog"] input[placeholder="Szukaj tagu..."]').type('Pra')
+    cy.get('[role="dialog"] button[aria-pressed="true"]').should('contain', '#Praca').and(($el) => {
+      expect($el[0].getBoundingClientRect().height).to.be.at.least(44)
+    })
+    cy.get('[role="dialog"]').contains('button', 'Zwiń tagi').click()
 
     openTab('Aktywność')
     cy.get('input[placeholder="Dodaj komentarz..."]').type('komentarz testowy')
@@ -141,7 +147,7 @@ describe('03_Tasks E2E', () => {
     capture(title)
     waitSynced()
     openTask(title)
-    openTab('Terminy')
+    openTab('Harmonogram')
     cy.contains('label', 'Kadencja').find('select').select('after_completion')
     cy.contains('label', 'Co ile dni').find('input').type('7')
     openTab('Zadanie')
@@ -165,7 +171,6 @@ describe('03_Tasks E2E', () => {
     login()
     capture(title)
     openTask(title)
-    openTab('Terminy')
     cy.get('#task-due-at').then(($el) => {
       const input = $el[0]
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
@@ -194,7 +199,6 @@ describe('03_Tasks E2E', () => {
     for (const [title, date] of dueDates) {
       capture(title)
       openTask(title)
-      openTab('Terminy')
       cy.get('#task-due-at').then(($el) => {
         setDateInput($el[0], `${date}T09:00`)
       })
@@ -234,7 +238,6 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').should('not.exist')
     cy.get('header h1').should('contain', 'Inbox')
     openTask(title)
-    openTab('Terminy')
     cy.get('#task-due-at').then(($el) => {
       setDateInput($el[0], `${localDateKey(0)}T09:00`)
     })
