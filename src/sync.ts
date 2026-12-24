@@ -47,7 +47,7 @@ const normalizeRecurrence = (value: unknown): RecurrenceKind => {
 }
 
 const normalizeRelationKind = (value: unknown): RelationKind => {
-  if (value === 'follows' || value === 'blocked') return value
+  if (value === 'blocks' || value === 'follows') return value
   return 'relates_to'
 }
 
@@ -97,6 +97,15 @@ const normalizeTag = (record: RecordModel): LocalTag => {
 
 const normalizeRelation = (record: RecordModel): LocalRelation => {
   const raw = record as unknown as Record<string, unknown>
+  if (raw.kind === 'blocked') {
+    return {
+      id: str(raw.id),
+      workspace: str(raw.workspace),
+      from_task: str(raw.to_task),
+      to_task: str(raw.from_task),
+      kind: 'blocks',
+    }
+  }
   return {
     id: str(raw.id),
     workspace: str(raw.workspace),
@@ -329,10 +338,18 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
 
 const syncNow = (workspaceId: string): Promise<SyncResult> => {
   if (activeSync) return activeSync
-  activeSync = runSync(workspaceId).finally(() => {
-    activeSync = null
+  const runQueue = async () => {
+    let result = await runSync(workspaceId)
+    while (result.ok && (await db.outbox.count()) > 0) {
+      result = await runSync(workspaceId)
+    }
+    return result
+  }
+  const run = runQueue().finally(() => {
+    if (activeSync === run) activeSync = null
   })
-  return activeSync
+  activeSync = run
+  return run
 }
 
 export { normalizeRelation, normalizeTag, syncNow }

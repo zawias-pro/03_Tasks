@@ -1,8 +1,9 @@
 import { db } from '../db.ts'
 import { createId } from '../lib/id.ts'
-import type { LocalRelation, LocalTag, LocalTask, RelationKind } from '../model.ts'
+import type { LocalRelation, LocalTag, LocalTask, RelationChoice } from '../model.ts'
 import { enqueue } from '../outbox.ts'
 import { createTask } from './local.ts'
+import { resolveRelation } from './relationKinds.ts'
 
 const createTag = async (workspace: string, name: string) => {
   const trimmed = name.trim()
@@ -17,20 +18,28 @@ const createTag = async (workspace: string, name: string) => {
   return tag
 }
 
-const createRelation = async (workspace: string, fromTask: string, toTask: string, kind: RelationKind) => {
-  if (fromTask === toTask) throw new Error('Relacja nie może wskazywać tego samego zadania.')
+const createRelation = async (workspace: string, fromTask: string, toTask: string, choice: RelationChoice) => {
+  const canonical = resolveRelation(fromTask, toTask, choice)
+  if (canonical.from_task === canonical.to_task) throw new Error('Relacja nie może wskazywać tego samego zadania.')
   const existing = await db.relations
     .where('workspace')
     .equals(workspace)
-    .filter((relation) => relation.from_task === fromTask && relation.to_task === toTask && relation.kind === kind)
+    .filter(
+      (relation) =>
+        relation.kind === canonical.kind &&
+        ((relation.from_task === canonical.from_task && relation.to_task === canonical.to_task) ||
+          (canonical.kind === 'relates_to' &&
+            relation.from_task === canonical.to_task &&
+            relation.to_task === canonical.from_task)),
+    )
     .first()
   if (existing) return existing
   const relation: LocalRelation = {
     id: createId(),
     workspace,
-    from_task: fromTask,
-    to_task: toTask,
-    kind,
+    from_task: canonical.from_task,
+    to_task: canonical.to_task,
+    kind: canonical.kind,
   }
   await db.transaction('rw', db.relations, db.outbox, async () => {
     await db.relations.put(relation)
@@ -51,7 +60,7 @@ const deleteRelation = async (id: string) => {
 const createFollowUp = async (task: LocalTask, title: string) => {
   const trimmed = title.trim()
   if (!trimmed) throw new Error('Tytuł następnego zadania nie może być pusty.')
-  const nextTask = await createTask(task.workspace, trimmed, { inbox: false, in_today: false })
+  const nextTask = await createTask(task.workspace, trimmed)
   await createRelation(task.workspace, nextTask.id, task.id, 'follows')
   return nextTask
 }

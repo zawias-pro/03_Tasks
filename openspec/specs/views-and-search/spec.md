@@ -32,7 +32,7 @@ Active views, tag counts, Timeline and search SHALL show tasks only by default a
 - **THEN** it leaves the default task lists and remains available with due dates, tags, relations and comments when Pokaż wydarzenia is checked
 
 ### Requirement: Timeline by local due date
-Timeline SHALL show non-deleted tasks with due_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL be ordered by due_at and then title. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
+Timeline SHALL show non-deleted tasks with due_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL use the selected task sort, defaulting to created descending. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
 
 #### Scenario: Overdue, today and upcoming tasks are separated
 - **WHEN** the workspace has tasks due before today, today, tomorrow and later dates
@@ -64,6 +64,21 @@ A task with status done SHALL remain visible in active views and tag lists for 2
 #### Scenario: Reopened task returns to active lists
 - **WHEN** completed_at is cleared because the task is reopened
 - **THEN** the task appears again as an active task without waiting for the 24-hour window
+
+### Requirement: Task sorting
+Every task list, tag-filtered list, search result list and Timeline section SHALL offer sorting by Alfabetycznie (task title), Data utworzenia (created) and Data ostatniej zmiany (updated), each in Rosnąco or Malejąco direction, defaulting to Data utworzenia Malejąco. Changing the field or direction SHALL reorder the currently visible tasks offline. Timeline SHALL keep its date sections in chronological order while applying the selected sort inside each section.
+
+#### Scenario: Sort alphabetically both ways
+- **WHEN** the user chooses Alfabetycznie and toggles the direction
+- **THEN** visible tasks are ordered A to Z ascending and Z to A descending
+
+#### Scenario: Sort by creation and update
+- **WHEN** the user chooses Data utworzenia or Data ostatniej zmiany and toggles the direction
+- **THEN** tasks reorder by that timestamp in both directions using the local store
+
+#### Scenario: Sorting works with search and offline
+- **WHEN** the user is offline or has an active search query and changes the sort field or direction
+- **THEN** the displayed matching tasks reorder immediately without clearing the search
 
 ### Requirement: Tag list and filtering
 The interface SHALL show a tag list with a stable colour marker and a count of non-deleted tasks visible for each tag under the Done visibility window and Pokaż zrobione state, SHALL allow filtering by one tag at a time, and SHALL show task tags on task cards. Selecting a tag SHALL show every non-deleted task carrying that tag that is visible under the same done rule; clearing the tag SHALL return to the unfiltered view.

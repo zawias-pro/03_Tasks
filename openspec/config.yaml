@@ -11,8 +11,9 @@ context: |
     tasks explicitly added by the user. Due dates and cadences never enter Today.
   - Deliberate state: status is open, in_progress or done; done requires a
     resolution (completed, won't_do, duplicate); blocked is a relation, not a status.
-  - Tags over projects: tasks are organised with tags and typed relations
-    (relates_to, follows, blocked); relations never change status automatically.
+  - Tags over projects: tasks are organised with tags and reciprocal typed relations
+    (relates_to, blocks, follows; chosen as 5 task-relative options); relations never
+    change status automatically.
   - Auditability: append-only events record who changed what and when for humans,
     bots and system actions; comments are separate from history.
   - Workspaces: every record belongs to a workspace; the MVP provides owner access

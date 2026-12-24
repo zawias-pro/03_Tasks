@@ -195,7 +195,7 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
     inputSchema: {
       from_task: z.string().min(1),
       to_task: z.string().min(1),
-      kind: z.enum(['relates_to', 'follows', 'blocked']),
+      kind: z.enum(['relates_to', 'blocked_by', 'blocks', 'follows', 'followed_by', 'blocked']),
     },
   }, async (args: { from_task: string; to_task: string; kind: string }) => {
     requireFull(context)

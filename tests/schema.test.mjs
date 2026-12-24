@@ -252,6 +252,45 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
       token,
     )
     assert.equal(relation.status, 200, JSON.stringify(relation.body))
+    assert.equal(relation.body.from_task, secondTask.body.id)
+    assert.equal(relation.body.to_task, task.id)
+    assert.equal(relation.body.kind, 'follows')
+
+    const blockedBy = await api(
+      '/api/collections/task_relations/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          from_task: secondTask.body.id,
+          to_task: task.id,
+          kind: 'blocked_by',
+        }),
+      },
+      token,
+    )
+    assert.equal(blockedBy.status, 200, JSON.stringify(blockedBy.body))
+    assert.equal(blockedBy.body.from_task, task.id)
+    assert.equal(blockedBy.body.to_task, secondTask.body.id)
+    assert.equal(blockedBy.body.kind, 'blocks')
+
+    const followedBy = await api(
+      '/api/collections/task_relations/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          from_task: eventRes.body.id,
+          to_task: task.id,
+          kind: 'followed_by',
+        }),
+      },
+      token,
+    )
+    assert.equal(followedBy.status, 200, JSON.stringify(followedBy.body))
+    assert.equal(followedBy.body.from_task, task.id)
+    assert.equal(followedBy.body.to_task, eventRes.body.id)
+    assert.equal(followedBy.body.kind, 'follows')
 
     const comment = await api(
       '/api/collections/comments/records',

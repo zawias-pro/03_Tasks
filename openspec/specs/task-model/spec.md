@@ -95,7 +95,7 @@ Tasks SHALL be organised with tags instead of project containers. A task MAY hol
 - **THEN** the existing tag is reused instead of creating a duplicate
 
 ### Requirement: Typed relations without side effects
-Task relations SHALL use a kind of relates_to, follows or blocked. A relation SHALL link two distinct tasks in the same workspace and SHALL be unique for the from_task, to_task and kind triple. Relations SHALL not change task status, priority, resolution or focus flags automatically.
+Task relations SHALL be reciprocal and SHALL be created from five task-relative choices: relates_to, blocked_by, blocks, follows and followed_by. The server SHALL store canonical kinds relates_to (symmetric), blocks (from the blocking task to the blocked task) and follows (from the later task to the earlier task), swapping endpoints for blocked_by and followed_by. A relation SHALL link two distinct tasks in the same workspace and SHALL be unique for the canonical from_task, to_task and kind triple. Relations SHALL not change task status, priority, resolution or focus flags automatically. Both linked tasks SHALL show the relation with matching reciprocal wording.
 
 #### Scenario: Self relation is rejected
 - **WHEN** a client tries to create a relation from a task to itself
@@ -104,6 +104,14 @@ Task relations SHALL use a kind of relates_to, follows or blocked. A relation SH
 #### Scenario: Duplicate relation is idempotent
 - **WHEN** the same relation triple is created twice
 - **THEN** the existing relation is returned and no duplicate is stored
+
+#### Scenario: Blocking relation is reciprocal
+- **WHEN** task A is saved as blocking task B or task B is saved as blocked by task A
+- **THEN** the server stores blocks from A to B, A shows Blokuje: B and B shows Jest blokowane przez: A
+
+#### Scenario: Follow relation is reciprocal
+- **WHEN** task A is saved as following task B or task B is saved as followed by task A
+- **THEN** the server stores follows from A to B, A shows Następuje po: B and B shows Poprzedza: A
 
 ### Requirement: Soft delete and restore
 Deleting a task SHALL set deleted_at rather than removing the row; hard delete of a task SHALL be disabled through task API rules. Deleted tasks SHALL appear only in the Usunięte view, SHALL be restorable, and SHALL remain in audit history.

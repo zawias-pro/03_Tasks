@@ -16,7 +16,7 @@ Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, ta
 - Tasks have status `open` / `in_progress` / `done`, resolution at `done`, a manual Inbox flag, tags, kind `task` / `event`, `available_from`, `due_at`, reminder fields, recurrence fields, `completed_at`, `normal` / `high` priority and `deleted_at`.
 - `DELETE` on tasks is disabled at the API rule level; soft delete and restore are audited PATCH operations on `deleted_at`.
 - Task create/update, tags, relations and comments append an immutable record to `events` with actor, action and before/after snapshots.
-- Notes and comments are separate. Relations are typed `relates_to`, `follows`, `blocked` and do not trigger automatic status changes.
+- Notes and comments are separate. Relations are reciprocal: users choose relates to, blocked by, blocks, follows or is followed by, stored canonically as `relates_to`, `blocks` (blocker to blocked task) or `follows` (later to earlier task), and show the matching inverse on the other task. They do not trigger automatic status changes.
 
 ### Step 2: offline capture and Inbox
 
@@ -30,9 +30,9 @@ Steps 1-5 are implemented in the PoC: backend/audit/soft delete, offline PWA, ta
 - Tasks have a manual `in_today` flag. `Today` only shows tasks explicitly added there; cadence and due tasks never enter Today automatically.
 - Completing a task with `recurrence_kind` other than `none` and `resolution=completed` creates a new task linked by `follows`, copies tags/priority/reminder settings, sets `inbox=false` and computes `available_from` for `after_completion`, `weekdays`, `day_of_month` and `yearly`.
 - Views: `Inbox`, `Today`, `Dostępne teraz` (available_from reached), `Timeline` (due_at grouped by Po terminie, Dziś, Jutro and later days), `Wszystkie`, `Usunięte`. Done tasks remain in active views for 24 hours after `completed_at`, then hide unless `Pokaż zrobione` is checked in Wszystkie or a tag list. Events (`kind: event`) are hidden from task lists and search by default and appear after checking `Pokaż wydarzenia`. Phone bottom navigation shows `Inbox`, `Today`, `Timeline`, `Tagi` and `Menu`; `Dostępne teraz` is under `Menu`, and `Tagi` opens a searchable tag sheet.
-- Due dates (`Termin`) are date-only local dates converted to UTC at local midnight; reminders keep local date and time. Search is cleared when switching views or tags. Mobile quick capture uses a floating `+` that opens a sheet, always adds to Inbox, switches to Inbox and briefly highlights the new top task. Relations use a searchable task picker and existing relation rows open the linked task in the same editor.
-- Tags, typed relations (`relates_to`, `follows`, `blocked`), follow-up creation, comments and full task history are editable offline and drain through the shared Dexie outbox.
-- The task editor supports description, priority, Inbox/Today flags, available_from, due_at, reminder datetime and repeat interval, tags, relations, follow-up, comments, history and all recurrence kinds.
+- Due dates (`Termin`) are date-only local dates converted to UTC at local midnight; reminders keep local date and time. Search is cleared when switching views or tags. Mobile quick capture uses a floating `+` that opens a sheet, always adds to Inbox, switches to Inbox and briefly highlights the new top task. Task lists, search results and Timeline sections sort by title, created or updated time in ascending or descending order, defaulting to newest created first. The relation builder shows Ten task, a Relacja choice of five reciprocal relation types and a searchable Zadanie docelowe field; existing relation rows open the linked task in the same editor. An unsaved-changes confirmation protects both closing the editor and switching away from dirty edits.
+- Tags, typed reciprocal relations, follow-up creation, comments and full task history are editable offline and drain through the shared Dexie outbox.
+- The task editor supports description, priority, Inbox/Today flags, available_from, due_at, reminder datetime and repeat interval, tags, relations, follow-up, comments, history and all recurrence kinds. A manual follow-up creates an Inbox task, links it by follows to the source and switches the editor to the new task.
 
 ### Step 4: push worker
 
@@ -53,7 +53,7 @@ POCKETBASE_BIN=/path/to/pocketbase npm test
 POCKETBASE_BIN=/path/to/pocketbase npm run test:e2e
 ```
 
-- `npm test`: PocketBase schema, audit, soft delete, cadence creation for all four recurrence kinds, push subscription isolation, bot token/session/whoami, actor attribution and read-only bot rejection.
+- `npm test`: PocketBase schema, audit, soft delete, reciprocal relation canonicalization, cadence creation for all four recurrence kinds, push subscription isolation, bot token/session/whoami, actor attribution and read-only bot rejection.
 - `npm run specs:check`: validates `openspec/specs/` headings, `SHALL` requirements, `WHEN`/`THEN` scenarios and banned copy.
 - `npm run test:e2e`: Cypress against real PocketBase + Vite: capture/edit/status validation/tags/comments/follow-up/history/delete/restore, offline capture then sync, cadence next task after completion. The runner starts PocketBase and Vite on random ports, creates the owner user, and uses headless Chrome (with Xvfb on Linux).
 

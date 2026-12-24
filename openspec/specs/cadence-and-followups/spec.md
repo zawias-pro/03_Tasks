@@ -39,8 +39,16 @@ A task created by cadence SHALL not appear in Today or Dostępne teraz before it
 - **THEN** the task appears in Dostępne teraz without any push notification
 
 ### Requirement: Manual follow-up
-A user SHALL be able to create a follow-up task from an open task by providing a non-empty title. The new task SHALL be created in the same workspace with inbox false, today false and a follows relation to the source task, without changing the source task's status, resolution or fields other than relations.
+A user SHALL be able to create a follow-up task from a task by providing a non-empty title. The new task SHALL be created in the same workspace as an open Inbox task with inbox true, today false and a follows relation to the source task, without changing the source task's status, resolution or fields other than relations. After creating the follow-up the editor SHALL switch to the new task in Inbox, where the new task is first and highlighted, and both tasks SHALL show the reciprocal follow relation.
 
 #### Scenario: Create follow-up
 - **WHEN** the user enters a title in Follow-up and submits it
-- **THEN** a new open task is created with follows relation to the source task and the source task stays unchanged
+- **THEN** a new open Inbox task is created with a follows relation to the source task, the editor switches to the new task, and the source task stays unchanged
+
+#### Scenario: Follow-up is linked both ways
+- **WHEN** the follow-up editor is open and the user views its Relacje tab
+- **THEN** it shows Następuje po: source, and opening the source shows Poprzedza: follow-up
+
+#### Scenario: Unsaved source edits
+- **WHEN** the source task has unsaved form changes and the user submits a Follow-up
+- **THEN** the app asks before discarding those changes and does not create the follow-up when the user cancels

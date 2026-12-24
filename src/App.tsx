@@ -17,6 +17,8 @@ import { createFollowUp, createRelation, createTag, deleteRelation } from './tas
 import { statusDot, statusLabel, tagTone } from './ui.ts'
 
 type View = 'inbox' | 'today' | 'available' | 'timeline' | 'all' | 'deleted'
+type SortField = 'title' | 'created' | 'updated'
+type SortDirection = 'asc' | 'desc'
 type IconName =
   | 'inbox'
   | 'today'
@@ -245,6 +247,8 @@ const App = () => {
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [showEvents, setShowEvents] = useState(false)
+  const [sortField, setSortField] = useState<SortField>('created')
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
   const [searchOpen, setSearchOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
@@ -581,6 +585,15 @@ const App = () => {
     return true
   })
 
+  const compareTasks = (left: LocalTask, right: LocalTask) => {
+    const comparison =
+      sortField === 'title'
+        ? left.title.localeCompare(right.title, 'pl', { sensitivity: 'base' })
+        : left[sortField].localeCompare(right[sortField])
+    const tied = comparison !== 0 ? comparison : left.title.localeCompare(right.title, 'pl', { sensitivity: 'base' })
+    return sortDirection === 'asc' ? tied : -tied
+  }
+  const orderedTasks = [...visibleTasks].sort(compareTasks)
   const tomorrowDate = new Date(`${today}T00:00:00`)
   tomorrowDate.setDate(tomorrowDate.getDate() + 1)
   const tomorrow = localDateKey(tomorrowDate)
@@ -604,6 +617,7 @@ const App = () => {
       }
       group.tasks.push(task)
     }
+    for (const group of timelineGroups) group.tasks.sort(compareTasks)
   }
   const timelineHeadingClass = (groupKey: string) => {
     if (groupKey === 'overdue') return 'text-danger'
@@ -1044,6 +1058,32 @@ const App = () => {
             </div>
           ) : null}
 
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="sort-controls">
+            <label className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink">
+              <span>Sortuj</span>
+              <select
+                value={sortField}
+                onChange={(event) => setSortField(event.target.value as SortField)}
+                aria-label="Sortuj zadania"
+                className="bg-transparent text-xs font-medium text-ink outline-none"
+              >
+                <option value="title">Alfabetycznie</option>
+                <option value="created">Data utworzenia</option>
+                <option value="updated">Data ostatniej zmiany</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}
+              aria-label="Kierunek sortowania"
+              data-sort-direction={sortDirection}
+              className="inline-flex items-center gap-1 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink transition hover:border-accent/40"
+            >
+              {sortDirection === 'asc' ? 'Rosnąco' : 'Malejąco'}
+              <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+            </button>
+          </div>
+
           {showTimeline && timelineGroups.length > 0 ? (
             <div className="mt-3 space-y-4 md:mt-4 md:space-y-6">
               {timelineGroups.map((group) => (
@@ -1070,8 +1110,8 @@ const App = () => {
 
           {!showTimeline ? (
             <ul className="mt-3 space-y-1.5 md:mt-4 md:space-y-2">
-              {visibleTasks.map(renderTaskCard)}
-              {visibleTasks.length === 0 ? (
+              {orderedTasks.map(renderTaskCard)}
+              {orderedTasks.length === 0 ? (
                 <li className="rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-8 text-center text-sm text-muted md:py-10">
                   {view === 'deleted' ? 'Brak usuniętych zadań.' : 'Brak zadań w tym widoku.'}
                 </li>
@@ -1389,10 +1429,19 @@ const App = () => {
             await deleteRelation(id)
             notify('Usunięto relację')
           }}
-          onOpenTask={(id) => setSelectedId(id)}
+          onOpenTask={(id, revealInInbox) => {
+            if (revealInInbox) {
+              navigate('inbox')
+              setHighlightId(id)
+              if (highlightTimer.current) window.clearTimeout(highlightTimer.current)
+              highlightTimer.current = window.setTimeout(() => setHighlightId(''), 3000)
+            }
+            setSelectedId(id)
+          }}
           onCreateFollowUp={async (task, title) => {
-            await createFollowUp(task, title)
+            const nextTask = await createFollowUp(task, title)
             notify('Dodano następne zadanie')
+            return nextTask
           }}
           onCreateComment={async (taskId, body) => {
             const userId = pb.authStore.record?.id ?? ''

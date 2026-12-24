@@ -32,6 +32,20 @@ onRecordCreateRequest((e) => {
   }
 
   if (collectionName === "task_relations") {
+    const rawKind = record.getString("kind");
+    const originalFrom = record.getString("from_task");
+    const originalTo = record.getString("to_task");
+    if (rawKind === "blocked_by" || rawKind === "blocked") {
+      record.set("from_task", originalTo);
+      record.set("to_task", originalFrom);
+      record.set("kind", "blocks");
+    } else if (rawKind === "followed_by") {
+      record.set("from_task", originalTo);
+      record.set("to_task", originalFrom);
+      record.set("kind", "follows");
+    } else if (rawKind === "blocks" || rawKind === "follows" || rawKind === "relates_to") {
+      record.set("kind", rawKind);
+    }
     const fromTask = e.app.findRecordById("tasks", record.getString("from_task"));
     const toTask = e.app.findRecordById("tasks", record.getString("to_task"));
     if (fromTask.id === toTask.id) {

@@ -76,7 +76,7 @@ Every successful write operation SHALL show a short confirmation toast: Dodano z
 - **THEN** the editor closes and a toast shows Zapisano zmiany
 
 ### Requirement: Phone quick capture
-On phones the inline capture row SHALL be hidden and a floating Dodaj zadanie action SHALL open a bottom capture sheet. Saving a non-empty title SHALL always create the task in Inbox, close the sheet, clear any search and tag filter, switch to Inbox, place the new task first and highlight it briefly. Desktop SHALL keep the inline capture row; a successful capture there SHALL also switch to Inbox and highlight the new task.
+On phones the inline capture row SHALL be hidden and a floating Dodaj zadanie action SHALL open a bottom capture sheet. Saving a non-empty title SHALL always create the task in Inbox, close the sheet, clear any search and tag filter, switch to Inbox, highlight the new task briefly and place it first under the default created-descending sort. Desktop SHALL keep the inline capture row; a successful capture there SHALL also switch to Inbox and highlight the new task.
 
 #### Scenario: Floating plus captures into Inbox
 - **WHEN** the user taps the floating Dodaj zadanie action on a phone and submits a title
@@ -124,16 +124,39 @@ Opening a task SHALL open the same editor panel for Inbox and non-Inbox tasks, o
 - **WHEN** a task has a due date and the user chooses Wyczyść termin and saves
 - **THEN** due_at is empty and the task leaves Timeline
 
-### Requirement: Searchable relations and linked task navigation
-In the Relacje tab the target picker SHALL be a search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL mark it Wybrane, and adding SHALL create the relation and clear the picker. Each existing relation SHALL be activatable to open its linked task in the same editor while deletion remains a separate control.
+### Requirement: Reciprocal relation builder
+In the Relacje tab the relation builder SHALL show the current task under Ten task, a Relacja select with the five choices relates to, blocked by, blocks, follows and is followed by, and a Zadanie docelowe search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL show it as Wybrany task docelowy, and adding SHALL create the reciprocal relation and clear the picker. Each existing relation SHALL use reciprocal wording from the current task's side, be activatable to open its linked task in the same editor, and keep deletion as a separate control.
 
-#### Scenario: Search and add a relation
-- **WHEN** the user searches for a fragment of another task and chooses it from the results
-- **THEN** the result is marked Wybrane and Dodaj relację creates the relation without showing a full task select
+#### Scenario: Five relation choices are visible
+- **WHEN** the user opens the Relacje tab
+- **THEN** the builder shows Ten task, the five relation choices and the target search field
+
+#### Scenario: Search and add a reciprocal relation
+- **WHEN** the user chooses blokuje, searches for a task, selects it and activates Dodaj relację
+- **THEN** the current task shows Blokuje: target and the target task shows Jest blokowane przez: current without any full task select
+
+#### Scenario: Follow relation is reciprocal
+- **WHEN** the user chooses poprzedza and links another task
+- **THEN** the current task shows Poprzedza: target and the target task shows Następuje po: current
 
 #### Scenario: Open a linked task
 - **WHEN** the user activates an existing relation row
-- **THEN** the editor switches to the linked task, showing its title, and back-relations are visible under Relacje
+- **THEN** the editor switches to the linked task, showing its title, and the reciprocal relation is visible under Relacje
+
+### Requirement: Unsaved edit confirmation
+The task editor SHALL compare the current form values with the saved task and mark unsaved changes. Attempting to close the editor with the close button or Anuluj, or to switch to a linked task, while changes are unsaved SHALL ask for confirmation. Cancelling the confirmation SHALL keep the editor open with the edits intact; confirming SHALL close or switch and discard them. Saving or deleting SHALL proceed without the discard prompt, and unloading the page with unsaved changes SHALL trigger the browser warning.
+
+#### Scenario: Close button asks before discarding
+- **WHEN** the user edits a task title and clicks the editor close button or Anuluj
+- **THEN** a confirmation about unsaved changes appears, cancelling keeps the editor and edited title, and confirming closes the editor
+
+#### Scenario: Linked task switch asks before discarding
+- **WHEN** the user has unsaved edits and activates a linked relation row
+- **THEN** a confirmation appears and cancelling keeps the current task editor open with the edits
+
+#### Scenario: Save does not ask
+- **WHEN** the user edits a task and clicks Zapisz
+- **THEN** the changes are saved and the editor closes without an unsaved-changes confirmation
 
 ### Requirement: Deliberate deletion wording
 The destructive action in the editor SHALL be labelled Usuń and SHALL ask for confirmation before setting deleted_at. A deleted task SHALL show Przywróć and Anuluj, and the interface SHALL NOT label soft delete as Ukryj.

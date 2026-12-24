@@ -83,17 +83,12 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').contains('button', /^Dodaj$/).click()
     cy.contains('komentarz testowy').should('be.visible')
 
-    openTab('Relacje')
-    cy.get('input[placeholder="Następne zadanie..."]').type('Następne zadanie E2E')
-    cy.get('[role="dialog"]').contains('button', 'Utwórz następne').click()
-    cy.contains('Dodano następne zadanie').should('be.visible')
-    cy.contains('Przed: Następne zadanie E2E').should('be.visible')
-
     openTab('Zadanie')
     cy.contains('label', 'Dodaj do Today').find('input').check()
     cy.get('[role="dialog"] button[type="submit"]').click()
     cy.get('[role="dialog"]').should('not.exist')
     cy.get('[data-toast="success"]').should('contain', 'Zapisano zmiany')
+    waitSynced()
     cy.contains('button', 'Wszystkie').click()
     cy.contains('button', edited).should('be.visible').click()
     openTab('Aktywność')
@@ -104,9 +99,24 @@ describe('03_Tasks E2E', () => {
     cy.contains('Zrobione').should('be.visible')
     cy.contains('Priorytet:').should('be.visible')
     cy.contains('dodano #Praca').should('be.visible')
+
+    openTab('Relacje')
+    cy.get('input[placeholder="Następne zadanie..."]').type('Następne zadanie E2E')
+    cy.get('[role="dialog"]').contains('button', 'Utwórz następne').click()
+    cy.get('[data-toast="success"]').should('contain', 'Dodano następne zadanie')
+    cy.contains('label', 'Tytuł').find('input').should('have.value', 'Następne zadanie E2E')
+    cy.get('header h1').should('contain', 'Inbox')
+    openTab('Relacje')
+    cy.get('[role="dialog"]').contains('button', `Następuje po: ${edited}`).click()
+    cy.contains('label', 'Tytuł').find('input').should('have.value', edited)
+    openTab('Relacje')
+    cy.get('[role="dialog"]').contains('button', 'Poprzedza: Następne zadanie E2E').should('be.visible')
+
     cy.get('[role="dialog"]').contains('button', 'Usuń').click()
     cy.get('[role="dialog"]').should('not.exist')
     cy.get('[data-toast="success"]').should('contain', 'Usunięto zadanie').and('contain', 'Cofnij')
+    cy.get('h1').filter(':visible').should('contain', 'Inbox')
+    cy.contains('button', 'Następne zadanie E2E').should('be.visible')
 
     cy.contains('button', 'Usunięte').click()
     cy.contains('button', edited).should('be.visible')
@@ -190,11 +200,10 @@ describe('03_Tasks E2E', () => {
     waitSynced()
     openTask(title)
     openTab('Aktywność')
-    cy.contains('Termin:').should('be.visible')
-    cy.get('[role="dialog"]').should('contain', '2026-12-31').and('not.contain', '00:30')
+    cy.contains('Termin:').parent().should('contain', '2026-12-31').and('not.contain', '00:30')
   })
 
-  it('searches relation targets and opens the linked task', () => {
+  it('searches relation targets and shows reciprocal relations both ways', () => {
     const first = unique('Relacja A')
     const second = unique('Relacja B')
     login()
@@ -202,17 +211,88 @@ describe('03_Tasks E2E', () => {
     capture(second)
     openTask(first)
     openTab('Relacje')
+    cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"] option')
+      .should('have.length', 5)
+      .then(($options) => {
+        expect([...$options].map((option) => option.textContent.trim())).to.deep.equal([
+          'dotyczy',
+          'jest blokowane przez',
+          'blokuje',
+          'następuje po',
+          'poprzedza',
+        ])
+      })
     cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(second)
-    cy.get('[role="dialog"] button[aria-pressed]')
-      .should('have.length', 1)
-      .and('contain', second)
-      .click()
+    cy.get('[role="dialog"] [data-relation-result]').should('have.length', 1).and('contain', second).click()
+    cy.contains('Wybrany task docelowy').should('be.visible')
     cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
     cy.get('[data-toast="success"]').should('contain', 'Dodano relację')
     cy.get('[role="dialog"]').contains('button', `Powiązane z: ${second}`).click()
     cy.contains('label', 'Tytuł').find('input').should('have.value', second)
     openTab('Relacje')
     cy.get('[role="dialog"]').contains('button', `Powiązane z: ${first}`).should('be.visible')
+
+    cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"]').select('blocks')
+    cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(first)
+    cy.get('[role="dialog"] [data-relation-result]').should('have.length', 1).and('contain', first).click()
+    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+    cy.get('[role="dialog"]').contains('button', `Blokuje: ${first}`).click()
+    cy.contains('label', 'Tytuł').find('input').should('have.value', first)
+    openTab('Relacje')
+    cy.get('[role="dialog"]').contains('button', `Jest blokowane przez: ${second}`).should('be.visible')
+
+    cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"]').select('followed_by')
+    cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(second)
+    cy.get('[role="dialog"] [data-relation-result]').should('have.length', 1).and('contain', second).click()
+    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+    cy.get('[role="dialog"]').contains('button', `Poprzedza: ${second}`).click()
+    cy.contains('label', 'Tytuł').find('input').should('have.value', second)
+    openTab('Relacje')
+    cy.get('[role="dialog"]').contains('button', `Następuje po: ${first}`).should('be.visible')
+  })
+
+  it('asks before discarding unsaved edits and switching to a linked task', () => {
+    const first = unique('Zmiany A')
+    const second = unique('Zmiany B')
+    const changed = `${first} zmienione`
+    login()
+    capture(first)
+    capture(second)
+    openTask(first)
+    openTab('Relacje')
+    cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"]').select('relates_to')
+    cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(second)
+    cy.get('[role="dialog"] [data-relation-result]').should('have.length', 1).and('contain', second).click()
+    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+    openTab('Zadanie')
+    cy.contains('label', 'Tytuł').find('input').clear().type(changed)
+    cy.contains('Niezapisane zmiany').should('be.visible')
+
+    cy.window().then((win) => {
+      cy.stub(win, 'confirm').as('confirm').returns(false)
+    })
+    cy.get('[role="dialog"] button[aria-label="Zamknij"]').click()
+    cy.get('[role="dialog"]').should('be.visible')
+    cy.get('@confirm').should((stub) => {
+      expect(stub.firstCall.args[0]).to.contain('niezapisane zmiany')
+    })
+    cy.contains('label', 'Tytuł').find('input').should('have.value', changed)
+    cy.get('[role="dialog"]').contains('button', 'Anuluj').click()
+    cy.get('[role="dialog"]').should('be.visible')
+
+    openTab('Relacje')
+    cy.get('[role="dialog"]').contains('button', `Powiązane z: ${second}`).click()
+    cy.get('[role="dialog"]').contains('button', `Powiązane z: ${second}`).should('be.visible')
+    openTab('Zadanie')
+    cy.contains('label', 'Tytuł').find('input').should('have.value', changed)
+
+    cy.get('@confirm').then((stub) => {
+      stub.returns(true)
+    })
+    cy.get('[role="dialog"]').contains('button', 'Anuluj').click()
+    cy.get('[role="dialog"]').should('not.exist')
+    openTask(first)
+    cy.contains('label', 'Tytuł').find('input').should('have.value', first)
   })
 
   it('marks events and hides them from task lists until toggled', () => {
@@ -264,10 +344,13 @@ describe('03_Tasks E2E', () => {
       cy.get('[role="dialog"]').should('not.exist')
     }
     cy.contains('button', 'Timeline').click()
-    cy.get('section[data-timeline-group] h2').then(($headings) => {
-      const labels = [...$headings].map((heading) => heading.textContent.trim())
-      expect(labels.slice(0, 3)).to.deep.equal(['Po terminie', 'Dziś', 'Jutro'])
+    cy.get('section[data-timeline-group]').then(($sections) => {
+      const keys = [...$sections].map((section) => section.getAttribute('data-timeline-group'))
+      expect(keys.slice(0, 3)).to.deep.equal(['overdue', localDateKey(0), localDateKey(1)])
     })
+    cy.get('section[data-timeline-group="overdue"] h2').should('contain', 'Po terminie')
+    cy.get(`section[data-timeline-group="${localDateKey(0)}"] h2`).should('contain', 'Dziś')
+    cy.get(`section[data-timeline-group="${localDateKey(1)}"] h2`).should('contain', 'Jutro')
     cy.get('section[data-timeline-group="overdue"]').should('contain', overdueTitle)
     cy.contains('section[data-timeline-group]', 'Dziś').should('contain', todayTitle)
     cy.contains('section[data-timeline-group]', 'Jutro').should('contain', tomorrowTitle)
@@ -281,6 +364,40 @@ describe('03_Tasks E2E', () => {
       .contains('button', todayTitle)
       .find('.line-through')
       .should('contain', todayTitle)
+  })
+
+  it('sorts tasks by title, created and updated in both directions', () => {
+    const prefix = unique('Sortowanie')
+    const alpha = `${prefix} Alfa`
+    const beta = `${prefix} Beta`
+    const shownTitles = () =>
+      cy.get('main ul > li button span.block').then(($titles) => [...$titles].map((title) => title.textContent.trim()))
+    login()
+    capture(alpha)
+    capture(beta)
+    cy.get('input[placeholder="Szukaj zadań..."]').type(prefix)
+    shownTitles().should('deep.equal', [beta, alpha])
+
+    cy.get('select[aria-label="Sortuj zadania"]').select('title')
+    shownTitles().should('deep.equal', [beta, alpha])
+    cy.get('button[aria-label="Kierunek sortowania"]').click()
+    shownTitles().should('deep.equal', [alpha, beta])
+    cy.get('button[aria-label="Kierunek sortowania"]').click()
+    shownTitles().should('deep.equal', [beta, alpha])
+
+    cy.get('select[aria-label="Sortuj zadania"]').select('created')
+    shownTitles().should('deep.equal', [beta, alpha])
+    cy.get('button[aria-label="Kierunek sortowania"]').click()
+    shownTitles().should('deep.equal', [alpha, beta])
+
+    cy.contains('button', alpha).click()
+    cy.contains('label', 'Status').find('select').select('in_progress')
+    cy.get('[role="dialog"] button[type="submit"]').click()
+    cy.get('[role="dialog"]').should('not.exist')
+    cy.get('select[aria-label="Sortuj zadania"]').select('updated')
+    shownTitles().should('deep.equal', [beta, alpha])
+    cy.get('button[aria-label="Kierunek sortowania"]').click()
+    shownTitles().should('deep.equal', [alpha, beta])
   })
 
   it('keeps the phone layout simple with bottom navigation and a menu', () => {

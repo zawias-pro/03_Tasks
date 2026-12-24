@@ -91,6 +91,35 @@ class TasksDatabase extends Dexie {
             if (task.kind !== 'event') task.kind = 'task'
           })
       })
+    this.version(6)
+      .stores({
+        tasks: 'id, workspace, inbox, status, deleted_at, updated',
+        tags: 'id, workspace, name',
+        relations: 'id, workspace, from_task, to_task',
+        comments: 'id, workspace, task, created',
+        events: 'id, workspace, entity, entity_id, created',
+        outbox: '++seq, collection, entityId, operation',
+      })
+      .upgrade(async (transaction) => {
+        const swapLegacyBlocked = (relation: Record<string, unknown>) => {
+          if (relation.kind !== 'blocked') return
+          const fromTask = relation.from_task
+          relation.from_task = relation.to_task
+          relation.to_task = fromTask
+          relation.kind = 'blocks'
+        }
+        await transaction
+          .table<Record<string, unknown>>('relations')
+          .toCollection()
+          .modify((relation) => swapLegacyBlocked(relation))
+        await transaction
+          .table<OutboxItem>('outbox')
+          .toCollection()
+          .modify((item) => {
+            if (item.collection !== 'relations' || !item.payload || typeof item.payload !== 'object') return
+            swapLegacyBlocked(item.payload as Record<string, unknown>)
+          })
+      })
   }
 }
 
