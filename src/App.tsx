@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LoginForm } from './auth/LoginForm.tsx'
 import { db } from './db.ts'
+import { localDateKey, todayLocalKey } from './lib/dates.ts'
 import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
 import { prepareWorkspace } from './lib/workspace.ts'
@@ -223,7 +224,7 @@ const App = () => {
   const [selectedTagId, setSelectedTagId] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [error, setError] = useState('')
-  const [today] = useState(() => new Date().toISOString().slice(0, 10))
+  const [today] = useState(todayLocalKey)
   const [pushReady, setPushReady] = useState(false)
   const [pushAvailable, setPushAvailable] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
@@ -461,7 +462,7 @@ const App = () => {
   const inboxCount = tasks.filter((task) => task.inbox && !task.deleted_at).length
   const todayCount = tasks.filter((task) => task.in_today && !task.deleted_at).length
   const availableCount = tasks.filter(
-    (task) => !task.deleted_at && task.status !== 'done' && task.available_from && task.available_from.slice(0, 10) <= today,
+    (task) => !task.deleted_at && task.status !== 'done' && task.available_from && localDateKey(task.available_from) <= today,
   ).length
   const termsCount = tasks.filter((task) => !task.deleted_at && task.status !== 'done' && task.due_at).length
   const allCount = tasks.filter((task) => !task.deleted_at).length
@@ -486,7 +487,7 @@ const App = () => {
     if (view === 'inbox') return task.inbox
     if (view === 'today') return task.in_today
     if (view === 'available') {
-      return task.status !== 'done' && Boolean(task.available_from) && task.available_from.slice(0, 10) <= today
+      return task.status !== 'done' && Boolean(task.available_from) && localDateKey(task.available_from) <= today
     }
     if (view === 'terms') return task.status !== 'done' && Boolean(task.due_at)
     return true
@@ -777,7 +778,7 @@ const App = () => {
               const taskTags = (task.tags ?? [])
                 .map((tagId) => tagById.get(tagId))
                 .filter((tag): tag is LocalTag => Boolean(tag))
-              const dueDate = task.due_at ? task.due_at.slice(0, 10) : ''
+              const dueDate = task.due_at ? localDateKey(task.due_at) : ''
               const dueState = dueStateFor(dueDate, task.status, today)
               const hasMeta = Boolean(dueDate) || taskTags.length > 0 || task.status !== 'open' || task.priority === 'high'
               return (

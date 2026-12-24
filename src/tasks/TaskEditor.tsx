@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from 'react'
+import { formatLocalDate, formatLocalDateTime, localDateKey } from '../lib/dates.ts'
 import { errorMessage } from '../lib/errors.ts'
 import type {
   LocalComment,
@@ -65,10 +66,7 @@ const editorTabs: Array<{ id: EditorTab; label: string }> = [
 
 const pad2 = (value: number) => String(value).padStart(2, '0')
 
-const toDateInput = (value: string) => {
-  if (!value) return ''
-  return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : ''
-}
+const toDateInput = (value: string) => localDateKey(value)
 
 const toLocalInput = (value: string) => {
   if (!value) return ''
@@ -86,8 +84,6 @@ const fromLocalInput = (value: string) => {
   if (!value) return ''
   return new Date(value).toISOString()
 }
-
-const shortDate = (value: string) => value.replace('T', ' ').slice(0, 16)
 
 const relationText = (relation: LocalRelation, taskId: string, otherTitle: string) => {
   if (relation.kind === 'relates_to') return `Powiązane z: ${otherTitle}`
@@ -176,7 +172,12 @@ const shortValue = (value: unknown, max = 70) => {
 
 const dateHistoryValue = (value: unknown) => {
   const text = snapshotText(value)
-  return text ? shortDate(text) : 'brak'
+  return text ? formatLocalDateTime(text) : 'brak'
+}
+
+const availableHistoryValue = (value: unknown) => {
+  const text = snapshotText(value)
+  return text ? formatLocalDate(text) : 'brak'
 }
 
 const booleanHistoryValue = (value: unknown) => {
@@ -210,7 +211,7 @@ const eventChanges = (event: LocalEvent, tags: LocalTag[]): EventChange[] => {
     { key: 'priority', label: 'Priorytet', format: (value) => priorityHistoryLabels[snapshotText(value)] ?? shortValue(value) },
     { key: 'inbox', label: 'Inbox', format: booleanHistoryValue },
     { key: 'in_today', label: 'Today', format: booleanHistoryValue },
-    { key: 'available_from', label: 'Dostępne od', format: dateHistoryValue },
+    { key: 'available_from', label: 'Dostępne od', format: availableHistoryValue },
     { key: 'due_at', label: 'Termin', format: dateHistoryValue },
     { key: 'reminder_at', label: 'Przypomnienie', format: dateHistoryValue },
     {
@@ -895,7 +896,7 @@ const TaskEditor = ({
                         {sortedComments.map((comment) => (
                           <li key={comment.id} className="rounded-xl border border-line bg-panel px-3.5 py-2.5">
                             <p className="text-[11px] text-muted">
-                              {comment.author_name || comment.author_kind}, {shortDate(comment.created)}
+                              {comment.author_name || comment.author_kind}, {formatLocalDateTime(comment.created)}
                             </p>
                             <p className="mt-1 whitespace-pre-wrap text-sm">{comment.body}</p>
                           </li>
@@ -933,7 +934,7 @@ const TaskEditor = ({
                               <li key={event.id} className="rounded-xl border border-line bg-panel px-3.5 py-3">
                                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                                   <span className="text-xs font-medium text-ink">{actorHistoryLabel(event)}</span>
-                                  <span className="text-[11px] text-muted">{shortDate(event.created)}</span>
+                                  <span className="text-[11px] text-muted">{formatLocalDateTime(event.created)}</span>
                                 </div>
                                 <p className="mt-1 text-sm font-medium text-ink">{eventLabel(event)}</p>
                                 {changes.length > 0 ? (

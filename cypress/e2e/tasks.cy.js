@@ -147,6 +147,27 @@ describe('03_Tasks E2E', () => {
     cy.contains(`Następuje po: ${title}`).should('be.visible')
   })
 
+  it('edits and displays date times in local time', () => {
+    const title = unique('Czas lokalny')
+    login()
+    capture(title)
+    openTask(title)
+    openTab('Terminy')
+    cy.contains('label', 'Termin').find('input').then(($el) => {
+      const input = $el[0]
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+      setter.call(input, '2026-12-31T00:30')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    cy.get('[role="dialog"] button[type="submit"]').click()
+    cy.get('[role="dialog"]').should('not.exist')
+    cy.contains('button', title).should('contain', '2026-12-31')
+    openTask(title)
+    openTab('Aktywność')
+    cy.contains('Termin:').should('be.visible')
+    cy.contains('2026-12-31 00:30').should('be.visible')
+  })
+
   it('keeps the phone layout simple with bottom navigation and a menu', () => {
     cy.viewport(390, 844)
     login()
