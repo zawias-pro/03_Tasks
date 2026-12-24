@@ -27,20 +27,28 @@ The interface SHALL show a tag list with a stable colour marker and a count of n
 - **WHEN** a task gains or loses a tag or is deleted
 - **THEN** the tag count reflects the non-deleted tasks carrying that tag
 
-### Requirement: Offline search
-The interface SHALL provide a search field that filters the current view offline, matching case-insensitively in the task title, description and tag names. The search SHALL combine with the active tag filter and view filter, SHALL show a clear control when non-empty and SHALL focus from the keyboard shortcut / or Ctrl+K or Cmd+K when focus is not in an editable field.
+### Requirement: Offline global search
+The interface SHALL provide a search field that searches offline across all non-deleted tasks in the workspace regardless of the active view or tag filter, matching case-insensitively in the task title, description and tag names. While a query is active, done tasks SHALL be hidden unless the Pokaż zrobione option is checked. The search SHALL show a clear control when non-empty, SHALL say it searches all tasks, and SHALL focus from the keyboard shortcut / or Ctrl+K or Cmd+K when focus is not in an editable field.
 
-#### Scenario: Search runs offline
-- **WHEN** the device is offline and the user types a phrase from a task title, description or tag name
-- **THEN** matching tasks from the local store are shown without a network request
+#### Scenario: Search runs offline across views
+- **WHEN** the device is offline, the user is in the Terminy view and types a phrase from a task that is not in Terminy
+- **THEN** the matching task is shown from the local store and the heading indicates search
 
-#### Scenario: Search and tag combine
-- **WHEN** a tag filter is active and the user enters a search phrase
-- **THEN** only tasks that match both the tag and the phrase are shown
+#### Scenario: Done tasks are hidden by default
+- **WHEN** a search phrase matches an open task and a done task
+- **THEN** only the open task is shown until the user checks Pokaż zrobione
+
+#### Scenario: Show done tasks in search
+- **WHEN** the user checks Pokaż zrobione while a search phrase is active
+- **THEN** matching done tasks appear alongside open matches with their struck-through styling
+
+#### Scenario: Tags do not narrow search
+- **WHEN** a tag filter was active and the user enters a search phrase
+- **THEN** the tag filter is cleared and the search finds matches across the workspace
 
 ### Requirement: Search state is clear
 The interface SHALL clear the search input with a visible control and SHALL show when no tasks match, while keeping capture available.
 
 #### Scenario: Clear search
 - **WHEN** the search field contains text and the user activates the clear control
-- **THEN** the search is cleared and the current view and tag filter apply again
+- **THEN** the search is cleared and the current view applies again

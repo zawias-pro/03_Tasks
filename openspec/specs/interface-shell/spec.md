@@ -20,6 +20,17 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 - **WHEN** the user taps the search icon in the phone top bar
 - **THEN** the search field replaces the view title row, and closing it clears and hides the field
 
+### Requirement: Completed task styling
+A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, and its card background SHALL be visually subdued compared with active tasks. Its status dot and the word Zrobione SHALL remain readable.
+
+#### Scenario: Done task in a list
+- **WHEN** a task with status done is shown in Wszystkie, Today or search results with Pokaż zrobione checked
+- **THEN** its title is struck through and muted and the card does not look like an active task
+
+#### Scenario: Active task stays prominent
+- **WHEN** an open or in-progress task is shown next to a done task
+- **THEN** the active task keeps normal dark title text without line-through
+
 ### Requirement: Calm task list
 Task cards SHALL show the title and only the metadata that exists for the task: status only when not open, due date when set, priority only when high, and up to three tags with an overflow count. Task cards SHALL NOT preview the description. The capture row SHALL be a single compact line with one primary Dodaj action, and the main content SHALL NOT repeat a product eyebrow above the view heading.
 

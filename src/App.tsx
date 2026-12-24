@@ -126,6 +126,12 @@ const viewLabels: Record<View, string> = {
   deleted: 'Usunięte',
 }
 
+const headingFor = (query: string, tagName: string, view: View) => {
+  if (query) return 'Szukaj'
+  if (tagName) return `Tag: ${tagName}`
+  return viewLabels[view]
+}
+
 const viewIcons: Record<View, IconName> = {
   inbox: 'inbox',
   today: 'today',
@@ -211,6 +217,7 @@ const App = () => {
   const [captureBusy, setCaptureBusy] = useState(false)
   const [view, setView] = useState<View>('inbox')
   const [search, setSearch] = useState('')
+  const [showDoneInSearch, setShowDoneInSearch] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [selectedTagId, setSelectedTagId] = useState('')
@@ -385,6 +392,7 @@ const App = () => {
     setWorkspaceId('')
     setSelectedId('')
     setSearch('')
+    setShowDoneInSearch(false)
     setSearchOpen(false)
     setMenuOpen(false)
     setSelectedTagId('')
@@ -460,15 +468,19 @@ const App = () => {
   const deletedCount = tasks.filter((task) => Boolean(task.deleted_at)).length
 
   const query = normalize(search.trim())
-  const matchesSearchAndTag = (task: LocalTask) => {
-    if (selectedTagId && !(task.tags ?? []).includes(selectedTagId)) return false
+  const matchesQuery = (task: LocalTask) => {
     if (!query) return true
     const tagText = (task.tags ?? []).map((tagId) => tagById.get(tagId)?.name ?? '')
     return [task.title, task.description, ...tagText].some((text) => normalize(text).includes(query))
   }
 
   const visibleTasks = tasks.filter((task) => {
-    if (!matchesSearchAndTag(task)) return false
+    if (query) {
+      if (task.deleted_at) return false
+      if (task.status === 'done' && !showDoneInSearch) return false
+      return matchesQuery(task)
+    }
+    if (selectedTagId && !(task.tags ?? []).includes(selectedTagId)) return false
     if (view === 'deleted') return Boolean(task.deleted_at)
     if (task.deleted_at) return false
     if (view === 'inbox') return task.inbox
@@ -493,7 +505,7 @@ const App = () => {
   const syncLabel = syncLabelFor(online, pending, syncMessage)
   const syncState = syncStateFor(online, pending, syncMessage)
   const syncNeedsAttention = syncState !== 'synced'
-  const heading = selectedTag ? `Tag: ${selectedTag.name}` : viewLabels[view]
+  const heading = headingFor(query, selectedTag?.name ?? '', view)
   const menuActive = menuOpen || !bottomViewIds.includes(view) || Boolean(selectedTagId)
   const email = pb.authStore.record?.email ?? ''
 
@@ -631,7 +643,11 @@ const App = () => {
                 <input
                   ref={searchRef}
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setSearch(next)
+                    if (next.trim()) setSelectedTagId('')
+                  }}
                   placeholder="Szukaj zadań..."
                   aria-label="Szukaj zadań"
                   className="w-full rounded-xl border border-line bg-panel/90 py-2 pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15"
@@ -727,7 +743,22 @@ const App = () => {
             <p className="mt-4 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">{error}</p>
           ) : null}
 
-          {selectedTag ? (
+          {query ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>Szukam we wszystkich zadaniach</span>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                <input
+                  type="checkbox"
+                  checked={showDoneInSearch}
+                  onChange={(event) => setShowDoneInSearch(event.target.checked)}
+                  className="size-3.5 accent-[#c96f2e]"
+                />
+                Pokaż zrobione
+              </label>
+            </div>
+          ) : null}
+
+          {!query && selectedTag ? (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
               <button
                 type="button"
@@ -755,10 +786,18 @@ const App = () => {
                     type="button"
                     data-status={task.status}
                     onClick={() => setSelectedId(task.id)}
-                    className="group flex w-full items-start gap-3 rounded-2xl border border-line bg-panel px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm"
+                    className={`group flex w-full items-start gap-3 rounded-2xl border border-line px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm ${
+                      task.status === 'done' ? 'bg-paper/50' : 'bg-panel'
+                    }`}
                   >
                     <span className="min-w-0 flex-1">
-                      <span className="block min-w-0 break-words text-[15px] font-medium leading-snug text-ink transition group-hover:text-accent">
+                      <span
+                        className={`block min-w-0 break-words text-[15px] font-medium leading-snug transition group-hover:text-accent ${
+                          task.status === 'done'
+                            ? 'text-muted line-through decoration-muted/70'
+                            : 'text-ink'
+                        }`}
+                      >
                         {task.title}
                       </span>
                       {hasMeta ? (
