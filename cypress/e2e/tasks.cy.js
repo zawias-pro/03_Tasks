@@ -14,6 +14,7 @@ describe('03_Tasks E2E', () => {
   const capture = (title) => {
     cy.get('input[placeholder="Co masz do zrobienia?"]').type(`${title}{enter}`)
     cy.contains('button', title).should('be.visible')
+    cy.get('[data-toast="success"]').should('contain', 'Dodano zadanie')
   }
 
   const openTask = (title) => {
@@ -23,6 +24,10 @@ describe('03_Tasks E2E', () => {
 
   const openTab = (name) => {
     cy.get('[role="dialog"]').contains('button', name).click()
+  }
+
+  const waitSynced = () => {
+    cy.get('header [data-sync-state="synced"]', { timeout: 15000 }).should('exist')
   }
 
   it('capture, edit, tags, comments, follow-up, history, delete and restore', () => {
@@ -59,10 +64,12 @@ describe('03_Tasks E2E', () => {
     cy.contains('label', 'Dodaj do Today').find('input').check()
     cy.get('[role="dialog"] button[type="submit"]').click()
     cy.get('[role="dialog"]').should('not.exist')
+    cy.get('[data-toast="success"]').should('contain', 'Zapisano zmiany')
     cy.contains('button', 'Wszystkie').click()
     cy.contains('button', edited).should('be.visible').click()
     cy.get('[role="dialog"]').contains('button', 'Usuń').click()
     cy.get('[role="dialog"]').should('not.exist')
+    cy.get('[data-toast="success"]').should('contain', 'Usunięto zadanie').and('contain', 'Cofnij')
 
     cy.contains('button', 'Usunięte').click()
     cy.contains('button', edited).should('be.visible')
@@ -70,6 +77,7 @@ describe('03_Tasks E2E', () => {
     cy.contains('h2', 'Usunięte zadanie').should('be.visible')
     cy.contains('button', 'Przywróć').click()
     cy.get('[role="dialog"]').should('not.exist')
+    cy.get('[data-toast="success"]').should('contain', 'Przywrócono zadanie')
     cy.contains('button', 'Wszystkie').click()
     cy.contains('button', edited).should('be.visible')
     cy.contains('button', 'Today').click()
@@ -97,7 +105,7 @@ describe('03_Tasks E2E', () => {
       Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => true })
       win.dispatchEvent(new win.Event('online'))
     })
-    cy.contains('Zsynchronizowane', { timeout: 15000 }).should('be.visible')
+    waitSynced()
     cy.reload()
     cy.get('input[placeholder="Co masz do zrobienia?"]').should('be.visible')
     cy.contains('button', title).should('be.visible')
@@ -107,7 +115,7 @@ describe('03_Tasks E2E', () => {
     const title = unique('Kadencja')
     login()
     capture(title)
-    cy.contains('Zsynchronizowane', { timeout: 15000 }).should('be.visible')
+    waitSynced()
     openTask(title)
     openTab('Terminy')
     cy.contains('label', 'Kadencja').find('select').select('after_completion')
@@ -117,11 +125,31 @@ describe('03_Tasks E2E', () => {
     cy.contains('label', 'Resolution').find('select').select('completed')
     cy.get('[role="dialog"] button[type="submit"]').click()
     cy.get('[role="dialog"]').should('not.exist')
-    cy.get('header', { timeout: 15000 }).should('contain', 'Zsynchronizowane')
+    waitSynced()
     cy.contains('button', 'Wszystkie').click()
-    cy.get('button').filter(`:contains("${title}")`).filter(':contains("Otwarte")').should('have.length', 1).click()
+    cy.get('button[data-status="open"]')
+      .filter(`:contains("${title}")`)
+      .should('have.length', 1)
+      .click()
     cy.get('[role="dialog"]').should('be.visible')
     openTab('Relacje')
     cy.contains(`Następuje po: ${title}`).should('be.visible')
+  })
+
+  it('keeps the phone layout simple with bottom navigation and a menu', () => {
+    cy.viewport(390, 844)
+    login()
+    cy.get('aside').should('not.be.visible')
+    cy.get('nav[aria-label="Nawigacja"]').should('be.visible')
+    cy.get('header h1').should('contain', 'Inbox')
+    cy.get('header button[aria-label="Szukaj"]').click()
+    cy.get('input[placeholder="Szukaj zadań..."]').should('be.visible').type('test')
+    cy.get('header button[aria-label="Zamknij wyszukiwanie"]').click()
+    cy.get('header button[aria-label="Menu"]').click()
+    cy.get('[data-testid="mobile-menu"]').contains('h2', 'Menu').should('be.visible')
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Wszystkie').click()
+    cy.get('header h1').should('contain', 'Wszystkie zadania')
+    cy.get('header button[aria-label="Menu"]').click()
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Usunięte').should('be.visible')
   })
 })

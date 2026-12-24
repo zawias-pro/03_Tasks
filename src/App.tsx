@@ -27,6 +27,16 @@ type IconName =
   | 'plus'
   | 'logout'
   | 'bell'
+  | 'menu'
+  | 'check'
+
+type ToastMessage = {
+  id: number
+  message: string
+  tone: 'success' | 'error'
+  actionLabel?: string
+  onAction?: () => void
+}
 
 const iconPaths: Record<IconName, ReactNode> = {
   inbox: (
@@ -81,6 +91,8 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M10 20a2 2 0 0 0 4 0" />
     </>
   ),
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  check: <path d="M5 12l5 5L20 7" />,
 }
 
 const Icon = ({ name, className = 'size-4' }: { name: IconName; className?: string }) => (
@@ -116,6 +128,8 @@ const viewIcons: Record<View, IconName> = {
   deleted: 'deleted',
 }
 
+const bottomViewIds: View[] = ['inbox', 'today', 'available']
+
 const pluralTasks = (count: number) => {
   const mod10 = count % 10
   const mod100 = count % 100
@@ -135,6 +149,28 @@ const syncLabelFor = (online: boolean, pending: number, syncMessage: string) => 
   return syncMessage || 'Zsynchronizowane'
 }
 
+type SyncState = 'synced' | 'pending' | 'error' | 'offline'
+
+const syncStateFor = (online: boolean, pending: number, syncMessage: string): SyncState => {
+  if (!online) return 'offline'
+  if (pending > 0) return 'pending'
+  if (syncMessage) return 'error'
+  return 'synced'
+}
+
+const syncDotClasses: Record<SyncState, string> = {
+  synced: 'bg-ok',
+  pending: 'bg-accent',
+  error: 'bg-danger',
+  offline: 'bg-warn',
+}
+
+const pushButtonLabel = (ready: boolean, busy: boolean) => {
+  if (ready) return 'Push włączony'
+  if (busy) return 'Włączam...'
+  return 'Powiadomienia'
+}
+
 const App = () => {
   const [authReady, setAuthReady] = useState(false)
   const [userId, setUserId] = useState('')
@@ -145,6 +181,8 @@ const App = () => {
   const [captureBusy, setCaptureBusy] = useState(false)
   const [view, setView] = useState<View>('inbox')
   const [search, setSearch] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [selectedTagId, setSelectedTagId] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [error, setError] = useState('')
@@ -152,8 +190,9 @@ const App = () => {
   const [pushReady, setPushReady] = useState(false)
   const [pushAvailable, setPushAvailable] = useState(false)
   const [pushBusy, setPushBusy] = useState(false)
-  const [pushMessage, setPushMessage] = useState('')
+  const [toast, setToast] = useState<ToastMessage | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const toastCounter = useRef(0)
 
   const tasks = useLiveQuery(async () => {
     if (!workspaceId) return []
@@ -206,6 +245,17 @@ const App = () => {
   }, [])
 
   useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(
+      () => {
+        setToast((current) => (current?.id === toast.id ? null : current))
+      },
+      toast.actionLabel ? 6000 : 3500,
+    )
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       const editing =
@@ -217,7 +267,8 @@ const App = () => {
       if (editing) return
       if (event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
         event.preventDefault()
-        searchRef.current?.focus()
+        if (window.matchMedia('(max-width: 767px)').matches) setSearchOpen(true)
+        window.setTimeout(() => searchRef.current?.focus(), 0)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -279,6 +330,17 @@ const App = () => {
     }
   }, [workspaceId])
 
+  const notify = (message: string, options: { tone?: 'success' | 'error'; actionLabel?: string; onAction?: () => void } = {}) => {
+    toastCounter.current += 1
+    setToast({
+      id: toastCounter.current,
+      message,
+      tone: options.tone ?? 'success',
+      actionLabel: options.actionLabel,
+      onAction: options.onAction,
+    })
+  }
+
   const handleAuthenticated = (uid: string) => {
     setUserId(uid)
     setError('')
@@ -293,23 +355,24 @@ const App = () => {
     setWorkspaceId('')
     setSelectedId('')
     setSearch('')
+    setSearchOpen(false)
+    setMenuOpen(false)
     setSelectedTagId('')
     setError('')
     setSyncMessage('')
     setPushReady(false)
-    setPushMessage('')
+    setToast(null)
   }
 
   const handleEnablePush = async () => {
     if (!userId || !workspaceId || pushBusy) return
     setPushBusy(true)
-    setPushMessage('')
     try {
       await enablePush(userId, workspaceId)
       setPushReady(true)
-      setPushMessage('Powiadomienia włączone.')
+      notify('Powiadomienia włączone')
     } catch (caught) {
-      setPushMessage(errorMessage(caught))
+      notify(errorMessage(caught), { tone: 'error' })
     } finally {
       setPushBusy(false)
     }
@@ -324,10 +387,20 @@ const App = () => {
     try {
       await createTask(workspaceId, title)
       setCapture('')
+      notify('Dodano zadanie')
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
       setCaptureBusy(false)
+    }
+  }
+
+  const handleRestoreDeleted = async (id: string) => {
+    try {
+      await restoreTask(id)
+      notify('Przywrócono zadanie')
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
     }
   }
 
@@ -385,17 +458,30 @@ const App = () => {
     { id: 'all', label: 'Wszystkie', count: allCount },
     { id: 'deleted', label: 'Usunięte', count: deletedCount },
   ]
+  const secondaryTabs = tabs.filter((tab) => !bottomViewIds.includes(tab.id))
+  const bottomTabs = tabs.filter((tab) => bottomViewIds.includes(tab.id))
   const syncLabel = syncLabelFor(online, pending, syncMessage)
+  const syncState = syncStateFor(online, pending, syncMessage)
+  const syncNeedsAttention = syncState !== 'synced'
   const heading = selectedTag ? `Tag: ${selectedTag.name}` : viewLabels[view]
+  const menuActive = menuOpen || !bottomViewIds.includes(view) || Boolean(selectedTagId)
+  const email = pb.authStore.record?.email ?? ''
 
   const navigate = (nextView: View) => {
     setView(nextView)
     setSelectedTagId('')
+    setMenuOpen(false)
   }
 
   const selectTag = (tagId: string) => {
     setSelectedTagId((current) => (current === tagId ? '' : tagId))
     setView('all')
+    setMenuOpen(false)
+  }
+
+  const closeMobileSearch = () => {
+    setSearch('')
+    setSearchOpen(false)
   }
 
   return (
@@ -467,22 +553,50 @@ const App = () => {
           </div>
         </div>
 
-        <div className="shrink-0 border-t border-white/10 px-5 py-4">
-          <p className="truncate text-xs text-cream">{pb.authStore.record?.email ?? ''}</p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-sage">Dane zostają lokalnie, sync działa gdy sieć wróci.</p>
+        <div className="shrink-0 space-y-2 border-t border-white/10 px-5 py-4">
+          <p className="truncate text-xs text-cream">{email}</p>
+          <div className="flex flex-wrap gap-2">
+            {pushAvailable ? (
+              <button
+                type="button"
+                onClick={handleEnablePush}
+                disabled={pushBusy}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition disabled:opacity-50 ${
+                  pushReady
+                    ? 'border-ok/40 bg-ok/15 text-cream'
+                    : 'border-white/15 text-sage hover:bg-forest-hover hover:text-cream'
+                }`}
+              >
+                <Icon name="bell" className="size-3.5" />
+                {pushButtonLabel(pushReady, pushBusy)}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-sage transition hover:bg-forest-hover hover:text-cream"
+            >
+              <Icon name="logout" className="size-3.5" />
+              Wyloguj
+            </button>
+          </div>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/90 backdrop-blur">
-          <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-2.5 px-4 py-3 sm:px-6 lg:px-10">
-            <div className="flex items-center gap-2 md:hidden">
-              <span className="size-2.5 rounded-sm bg-accent" />
-              <span className="text-sm font-semibold tracking-tight">03_Tasks</span>
+        <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/95 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-3 sm:px-6 lg:px-10">
+            <div className={`${searchOpen ? 'hidden' : 'flex'} min-w-0 flex-1 items-center gap-2 md:hidden`}>
+              <div className="min-w-0">
+                <h1 className="truncate text-lg font-semibold tracking-tight text-ink">{heading}</h1>
+                <p className="text-[11px] text-muted">
+                  {visibleTasks.length} {pluralTasks(visibleTasks.length)}
+                </p>
+              </div>
             </div>
 
-            <div className="order-last w-full min-w-0 md:order-none md:flex-1">
-              <div className="relative">
+            <div className={`${searchOpen ? 'flex' : 'hidden'} min-w-0 flex-1 items-center md:flex`}>
+              <div className="relative w-full">
                 <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
                 <input
                   ref={searchRef}
@@ -490,133 +604,89 @@ const App = () => {
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Szukaj zadań..."
                   aria-label="Szukaj zadań"
-                  className="w-full rounded-2xl border border-line bg-panel/90 py-2.5 pl-10 pr-16 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15"
+                  className="w-full rounded-xl border border-line bg-panel/90 py-2 pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15"
                 />
                 {search ? (
                   <button
                     type="button"
                     onClick={() => setSearch('')}
                     aria-label="Wyczyść wyszukiwanie"
-                    className="absolute right-2.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-paper hover:text-ink"
+                    className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-paper hover:text-ink"
                   >
                     <Icon name="close" className="size-3.5" />
                   </button>
                 ) : (
-                  <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-paper px-1.5 py-0.5 text-[10px] font-medium text-muted sm:block">
+                  <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-paper px-1.5 py-0.5 text-[10px] font-medium text-muted md:block">
                     /
                   </kbd>
                 )}
               </div>
             </div>
 
-            <div className="ml-auto flex items-center gap-2 md:ml-0">
+            <div className="flex shrink-0 items-center gap-1.5">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/80 px-2.5 py-1.5 text-[11px] font-medium text-muted ${
-                  online ? '' : 'border-warn/30 bg-warn-soft text-warn'
+                data-sync-state={syncState}
+                title={syncLabel}
+                aria-label={syncLabel}
+                className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/80 font-medium text-muted ${
+                  syncNeedsAttention ? 'px-2.5 py-1 text-[11px]' : 'p-1.5'
                 }`}
               >
-                <span className={`size-1.5 rounded-full ${online ? 'bg-ok' : 'bg-warn'}`} />
-                {syncLabel}
+                <span className={`size-2 rounded-full ${syncDotClasses[syncState]}`} />
+                {syncNeedsAttention ? <span>{syncLabel}</span> : null}
               </span>
-
-              {pushAvailable && pushReady ? (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-ok/20 bg-ok-soft px-2.5 py-1.5 text-[11px] font-medium text-ok">
-                  <Icon name="bell" className="size-3.5" />
-                  <span className="hidden sm:inline">Push włączony</span>
-                </span>
-              ) : null}
-              {pushAvailable && !pushReady ? (
-                <button
-                  type="button"
-                  onClick={handleEnablePush}
-                  disabled={pushBusy}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-panel px-2.5 py-1.5 text-[11px] font-medium text-muted transition hover:border-accent/40 hover:text-ink disabled:opacity-50"
-                >
-                  <Icon name="bell" className="size-3.5" />
-                  <span className="hidden sm:inline">{pushBusy ? 'Włączam...' : 'Włącz powiadomienia'}</span>
-                </button>
-              ) : null}
 
               <button
                 type="button"
-                onClick={handleLogout}
-                aria-label="Wyloguj"
-                title="Wyloguj"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-panel px-2.5 py-1.5 text-[11px] font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                onClick={() => {
+                  if (searchOpen) closeMobileSearch()
+                  else setSearchOpen(true)
+                }}
+                aria-label={searchOpen ? 'Zamknij wyszukiwanie' : 'Szukaj'}
+                className="grid size-9 place-items-center rounded-xl border border-line bg-panel text-muted transition hover:text-ink md:hidden"
               >
-                <Icon name="logout" className="size-3.5" />
-                <span className="hidden sm:inline">Wyloguj</span>
+                <Icon name={searchOpen ? 'close' : 'search'} className="size-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMenuOpen(true)}
+                aria-label="Menu"
+                className="grid size-9 place-items-center rounded-xl border border-line bg-panel text-muted transition hover:text-ink md:hidden"
+              >
+                <Icon name="menu" className="size-4" />
               </button>
             </div>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-16 pt-6 sm:px-6 lg:px-10">
-          <div className="mb-5 space-y-3 md:hidden">
-            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-              {tabs.map((tab) => {
-                const active = view === tab.id && !selectedTagId
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => navigate(tab.id)}
-                    className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-                      active ? 'border-accent bg-accent text-white' : 'border-line bg-panel text-muted'
-                    }`}
-                  >
-                    {tab.label} <span className="opacity-70">{tab.count}</span>
-                  </button>
-                )
-              })}
+        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-4 sm:px-6 md:pb-16 lg:px-10 lg:pt-6">
+          <div className="hidden items-end justify-between gap-4 md:flex">
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-ink">{heading}</h1>
+              <p className="mt-1 text-sm text-muted">
+                {visibleTasks.length} {pluralTasks(visibleTasks.length)}
+              </p>
             </div>
-            {orderedTags.length > 0 ? (
-              <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-                {orderedTags.map((tag) => {
-                  const tone = tagTone(tag.name)
-                  const active = selectedTagId === tag.id
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() => selectTag(tag.id)}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                        active ? tone.chip : 'border-line bg-panel text-muted'
-                      }`}
-                    >
-                      <span className={`size-1.5 rounded-full ${tone.dot}`} />
-                      {tag.name}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="mb-5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">03_Tasks</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{heading}</h1>
-            <p className="mt-1 text-sm text-muted">
-              {visibleTasks.length} {pluralTasks(visibleTasks.length)}
-            </p>
           </div>
 
           <form
             onSubmit={handleCapture}
-            className="flex flex-col gap-2 rounded-3xl border border-line bg-panel p-2.5 shadow-[0_4px_18px_rgba(28,25,23,0.05)] sm:flex-row sm:items-center"
+            className="mt-1 flex items-center gap-2 rounded-2xl border border-line bg-panel p-1.5 shadow-[0_2px_10px_rgba(28,25,23,0.04)] md:mt-4"
           >
             <input
               value={capture}
               onChange={(event) => setCapture(event.target.value)}
               placeholder="Co masz do zrobienia?"
+              aria-label="Nowe zadanie"
               enterKeyHint="done"
               disabled={!workspaceId}
-              className="min-w-0 flex-1 rounded-2xl bg-transparent px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted/70 disabled:opacity-50"
+              className="min-w-0 flex-1 bg-transparent px-3 py-2 text-[15px] text-ink outline-none placeholder:text-muted/70 disabled:opacity-50"
             />
             <button
               type="submit"
               disabled={captureBusy || !capture.trim() || !workspaceId}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Icon name="plus" className="size-4" />
               Dodaj
@@ -626,93 +696,265 @@ const App = () => {
           {error ? (
             <p className="mt-4 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">{error}</p>
           ) : null}
-          {pushMessage ? <p className="mt-3 text-xs text-muted">{pushMessage}</p> : null}
 
-          {selectedTag || query ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
-              {selectedTag ? (
-                <button
-                  type="button"
-                  onClick={() => setSelectedTagId('')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1.5 font-medium text-accent"
-                >
-                  <span className={`size-1.5 rounded-full ${tagTone(selectedTag.name).dot}`} />
-                  {selectedTag.name}
-                  <Icon name="close" className="size-3" />
-                </button>
-              ) : null}
-              {query ? <span>Wyniki dla „{search.trim()}”</span> : null}
+          {selectedTag ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <button
+                type="button"
+                onClick={() => setSelectedTagId('')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1.5 font-medium text-accent"
+              >
+                <span className={`size-1.5 rounded-full ${tagTone(selectedTag.name).dot}`} />
+                {selectedTag.name}
+                <Icon name="close" className="size-3" />
+              </button>
             </div>
           ) : null}
 
-          <ul className="mt-5 space-y-2.5">
+          <ul className="mt-4 space-y-2">
             {visibleTasks.map((task) => {
               const taskTags = (task.tags ?? [])
                 .map((tagId) => tagById.get(tagId))
                 .filter((tag): tag is LocalTag => Boolean(tag))
+              const hasMeta = Boolean(task.due_at) || taskTags.length > 0 || task.status !== 'open'
               return (
                 <li key={task.id}>
                   <button
                     type="button"
+                    data-status={task.status}
                     onClick={() => setSelectedId(task.id)}
-                    className={`group w-full rounded-2xl border bg-panel px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md sm:px-5 ${
+                    className={`group flex w-full items-start gap-3 rounded-2xl border bg-panel px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm ${
                       task.priority === 'high' ? 'border-line border-l-4 border-l-accent' : 'border-line'
                     }`}
                   >
-                    <span className="flex items-start justify-between gap-4">
-                      <span className="min-w-0 text-[15px] font-medium leading-snug text-ink transition group-hover:text-accent">
-                        {task.title}
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${statusTone(task.status)}`}
-                      >
-                        {statusLabel(task.status)}
-                      </span>
-                    </span>
-                    {task.description ? (
-                      <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted">{task.description}</span>
-                    ) : null}
-                    <span className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      {task.priority === 'high' ? (
-                        <span className="rounded-full border border-danger/20 bg-danger-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-danger">
-                          Wysoki priorytet
-                        </span>
-                      ) : null}
-                      {task.due_at ? (
-                        <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-muted">
-                          Termin {task.due_at.slice(0, 10)}
-                        </span>
-                      ) : null}
-                      {task.available_from ? (
-                        <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-muted">
-                          Dostępne od {task.available_from.slice(0, 10)}
-                        </span>
-                      ) : null}
-                      {taskTags.map((tag) => {
-                        const tone = tagTone(tag.name)
-                        return (
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2">
+                        {task.priority === 'high' ? (
                           <span
-                            key={tag.id}
-                            className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${tone.chip}`}
-                          >
-                            <span className={`size-1.5 rounded-full ${tone.dot}`} />
-                            {tag.name}
-                          </span>
-                        )
-                      })}
+                            className="size-1.5 shrink-0 rounded-full bg-accent"
+                            aria-label="Wysoki priorytet"
+                            title="Wysoki priorytet"
+                          />
+                        ) : null}
+                        <span className="min-w-0 break-words text-[15px] font-medium leading-snug text-ink transition group-hover:text-accent">
+                          {task.title}
+                        </span>
+                      </span>
+                      {hasMeta ? (
+                        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          {task.status !== 'open' ? (
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${statusTone(task.status)}`}
+                            >
+                              {statusLabel(task.status)}
+                            </span>
+                          ) : null}
+                          {task.due_at ? (
+                            <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-muted">
+                              Termin {task.due_at.slice(0, 10)}
+                            </span>
+                          ) : null}
+                          {taskTags.slice(0, 3).map((tag) => {
+                            const tone = tagTone(tag.name)
+                            return (
+                              <span
+                                key={tag.id}
+                                className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] ${tone.chip}`}
+                              >
+                                <span className={`size-1.5 rounded-full ${tone.dot}`} />
+                                {tag.name}
+                              </span>
+                            )
+                          })}
+                          {taskTags.length > 3 ? (
+                            <span className="text-[11px] text-muted">+{taskTags.length - 3}</span>
+                          ) : null}
+                        </span>
+                      ) : null}
                     </span>
                   </button>
                 </li>
               )
             })}
             {visibleTasks.length === 0 ? (
-              <li className="rounded-3xl border border-dashed border-line bg-panel/50 px-4 py-10 text-center text-sm text-muted">
+              <li className="rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-10 text-center text-sm text-muted">
                 {view === 'deleted' ? 'Brak usuniętych zadań.' : 'Brak zadań w tym widoku.'}
               </li>
             ) : null}
           </ul>
         </main>
       </div>
+
+      {menuOpen ? (
+        <div className="fixed inset-0 z-40 md:hidden" data-testid="mobile-menu">
+          <button
+            type="button"
+            aria-label="Zamknij menu"
+            onClick={() => setMenuOpen(false)}
+            className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
+          />
+          <div className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-3xl border-t border-line bg-panel px-5 pb-6 pt-3 shadow-2xl">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-base font-semibold">Menu</h2>
+              <button
+                type="button"
+                aria-label="Zamknij menu"
+                onClick={() => setMenuOpen(false)}
+                className="grid size-9 place-items-center rounded-xl text-muted transition hover:bg-paper hover:text-ink"
+              >
+                <Icon name="close" className="size-4" />
+              </button>
+            </div>
+
+            <div className="space-y-5">
+              <section>
+                <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">Widoki</p>
+                <div className="space-y-1">
+                  {secondaryTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => navigate(tab.id)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm transition ${
+                        view === tab.id && !selectedTagId ? 'bg-accent-soft text-accent' : 'text-ink hover:bg-paper'
+                      }`}
+                    >
+                      <Icon name={viewIcons[tab.id]} className="size-4 shrink-0" />
+                      <span className="min-w-0 flex-1">{tab.label}</span>
+                      <span className="text-xs tabular-nums text-muted">{tab.count}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section>
+                <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
+                  Tagi {orderedTags.length > 0 ? `(${orderedTags.length})` : ''}
+                </p>
+                <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                  {orderedTags.map((tag) => {
+                    const tone = tagTone(tag.name)
+                    const active = selectedTagId === tag.id
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => selectTag(tag.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition ${
+                          active ? 'bg-accent-soft text-accent' : 'text-ink hover:bg-paper'
+                        }`}
+                      >
+                        <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
+                        <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                        <span className="text-xs tabular-nums text-muted">{tagCounts.get(tag.id) ?? 0}</span>
+                      </button>
+                    )
+                  })}
+                  {orderedTags.length === 0 ? (
+                    <p className="px-2.5 py-2 text-xs text-muted">Brak tagów. Dodasz je w edytorze zadania.</p>
+                  ) : null}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-line bg-paper/50 p-3">
+                <p className="truncate text-xs font-medium text-ink">{email}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {pushAvailable ? (
+                    <button
+                      type="button"
+                      onClick={handleEnablePush}
+                      disabled={pushBusy}
+                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition disabled:opacity-50 ${
+                        pushReady ? 'border-ok/20 bg-ok-soft text-ok' : 'border-line bg-panel text-muted'
+                      }`}
+                    >
+                      <Icon name="bell" className="size-3.5" />
+                      {pushButtonLabel(pushReady, pushBusy)}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-panel px-3 py-2 text-xs font-medium text-muted transition hover:text-ink"
+                  >
+                    <Icon name="logout" className="size-3.5" />
+                    Wyloguj
+                  </button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-panel/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        aria-label="Nawigacja"
+      >
+        <div className="grid grid-cols-4">
+          {bottomTabs.map((tab) => {
+            const active = view === tab.id && !selectedTagId && !menuOpen
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => navigate(tab.id)}
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition ${
+                  active ? 'text-accent' : 'text-muted'
+                }`}
+              >
+                <Icon name={viewIcons[tab.id]} className="size-5" />
+                <span className="flex items-center gap-1">
+                  {tab.id === 'available' ? 'Dostępne' : tab.label}
+                  {tab.count > 0 ? <span className="text-[9px] tabular-nums opacity-70">{tab.count}</span> : null}
+                </span>
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-medium transition ${
+              menuActive ? 'text-accent' : 'text-muted'
+            }`}
+          >
+            <Icon name="menu" className="size-5" />
+            <span>Menu</span>
+          </button>
+        </div>
+      </nav>
+
+      {toast ? (
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6 md:justify-end md:px-6">
+          <div
+            role="status"
+            aria-live="polite"
+            data-toast={toast.tone}
+            className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl border px-4 py-3 text-sm font-medium shadow-lg ${
+              toast.tone === 'error'
+                ? 'border-danger/30 bg-danger-soft text-danger'
+                : 'border-forest-hover bg-forest text-cream'
+            }`}
+          >
+            {toast.tone === 'success' ? <Icon name="check" className="size-4 shrink-0 text-ok" /> : null}
+            <span className="min-w-0">{toast.message}</span>
+            {toast.actionLabel && toast.onAction ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const action = toast.onAction
+                  setToast(null)
+                  action?.()
+                }}
+                className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-cream underline decoration-white/40 underline-offset-2 transition hover:bg-white/10"
+              >
+                {toast.actionLabel}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {selected ? (
         <TaskEditor
@@ -726,25 +968,40 @@ const App = () => {
           onClose={() => setSelectedId('')}
           onSave={async (id, changes) => {
             await updateTask(id, changes)
+            notify('Zapisano zmiany')
           }}
           onDelete={async (id) => {
             await softDeleteTask(id)
+            notify('Usunięto zadanie', {
+              actionLabel: 'Cofnij',
+              onAction: () => {
+                void handleRestoreDeleted(id)
+              },
+            })
           }}
-          onRestore={async (id) => {
-            await restoreTask(id)
+          onRestore={handleRestoreDeleted}
+          onCreateTag={async (name) => {
+            const tag = await createTag(workspaceId, name)
+            notify('Dodano tag')
+            return tag
           }}
-          onCreateTag={(name) => createTag(workspaceId, name)}
           onCreateRelation={async (fromTask, toTask, kind) => {
             await createRelation(workspaceId, fromTask, toTask, kind)
+            notify('Dodano relację')
           }}
-          onDeleteRelation={deleteRelation}
+          onDeleteRelation={async (id) => {
+            await deleteRelation(id)
+            notify('Usunięto relację')
+          }}
           onCreateFollowUp={async (task, title) => {
             await createFollowUp(task, title)
+            notify('Dodano następne zadanie')
           }}
           onCreateComment={async (taskId, body) => {
             const userId = pb.authStore.record?.id ?? ''
             const name = pb.authStore.record?.email ?? userId
             await createComment(workspaceId, taskId, body, { kind: 'user', id: userId, name })
+            notify('Dodano komentarz')
           }}
         />
       ) : null}
