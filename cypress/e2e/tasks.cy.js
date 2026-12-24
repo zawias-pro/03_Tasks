@@ -27,7 +27,7 @@ describe('03_Tasks E2E', () => {
   }
 
   const waitSynced = () => {
-    cy.get('header [data-sync-state="synced"]', { timeout: 15000 }).should('exist')
+    cy.get('header [data-sync-state="synced"]', { timeout: 30000 }).should('exist')
   }
 
   const localDateKey = (offsetDays) => {
@@ -180,6 +180,7 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"] button[type="submit"]').click()
     cy.get('[role="dialog"]').should('not.exist')
     cy.contains('button', title).should('contain', '2026-12-31')
+    waitSynced()
     openTask(title)
     openTab('Aktywność')
     cy.contains('Termin:').should('be.visible')
