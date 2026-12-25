@@ -32,7 +32,7 @@ An event SHALL distinguish actors by actor_kind, actor_id, actor_name and source
 - **THEN** the event identifies the user actor and the app source
 
 ### Requirement: Comments are separate from history
-Comments SHALL be stored in the comments collection with task, workspace, body, author kind, author id, author name and created timestamp. Creating a comment SHALL append an audit event that says a comment was added, while the comment body SHALL live in the comment record and SHALL NOT be duplicated into history snapshots. The task editor SHALL show comments and history in separate sections of the Aktywność tab.
+Comments SHALL be stored in the comments collection with task, workspace, body, author kind, author id, author name and created timestamp. Creating a comment SHALL append an audit event that says a comment was added, while the comment body SHALL live in the comment record and SHALL NOT be duplicated into history snapshots. The task detail view SHALL show comments and history in separate sections below the task attributes.
 
 #### Scenario: Comment appears separately
 - **WHEN** a user adds a comment to a task
@@ -43,11 +43,19 @@ Comments SHALL be stored in the comments collection with task, workspace, body, 
 - **THEN** the entries show what happened, who did it and when, and there is no control to edit or delete an event
 
 ### Requirement: Readable change history
-The task editor SHALL render each audited event as a card whose top line names the actor and timestamp, followed by the action in Polish. For a task update, the card SHALL compare before_json and after_json, list only changed fields using human labels, including Typ for task and event kind, show the old value muted and the new value emphasized, describe tag changes as dodano or usunięto with #names, truncate long description previews, and never show raw JSON. The activity view SHALL show the five newest events by default and offer a Pokaż wcześniejsze button with the remaining count.
+The task editor SHALL render each audited event as a card whose top line names the actor and timestamp, followed by the action in Polish. For a task update, the card SHALL compare before_json and after_json, list only changed fields using human labels, including Typ for task and event kind, show the old value muted and the new value emphasized, describe tag changes as dodano or usunięto with #names, truncate long description previews, and never show raw JSON. History SHALL include relation create and delete events for both tasks that are endpoints of the relation, showing the reciprocal relation wording with the other task title, and comment create events. The history section SHALL show the five newest events by default and offer a Pokaż wcześniejsze button with the remaining count.
 
 #### Scenario: Edited task history lists changed fields
 - **WHEN** a user saves an update that changes the title, status and assigns a tag
 - **THEN** the history card lists Tytuł with old and new values, Status with old and new values, and Tagi with dodano #name, while unchanged fields do not appear
+
+#### Scenario: Relation appears in both tasks' history
+- **WHEN** a user adds a blocks relation from task A to task B
+- **THEN** task A history shows Dodano relację with Relacja: Blokuje: B and task B history shows Dodano relację with Relacja: Jest blokowane przez: A
+
+#### Scenario: Relation removal appears in history
+- **WHEN** a user removes a relation between two tasks
+- **THEN** both tasks' history shows Usunięto relację with the removed relation wording and the other task title
 
 #### Scenario: Long history is progressive
 - **WHEN** a task has more than five audit events

@@ -293,7 +293,26 @@ const actorHistoryLabel = (event: LocalEvent) => {
   return event.actor_name || event.actor_kind || 'Nieznany'
 }
 
-const eventChanges = (event: LocalEvent, tags: LocalTag[]): EventChange[] => {
+const eventChanges = (event: LocalEvent, tags: LocalTag[], tasks: LocalTask[], taskId: string): EventChange[] => {
+  if (event.action === 'task_relations.create' || event.action === 'task_relations.delete') {
+    const snapshot = parseSnapshot(event.action === 'task_relations.create' ? event.after_json : event.before_json)
+    if (!snapshot) return []
+    const fromTask = snapshotText(snapshot.from_task)
+    const toTask = snapshotText(snapshot.to_task)
+    if (!fromTask || !toTask) return []
+    const kindRaw = snapshotText(snapshot.kind)
+    const kind = kindRaw === 'blocks' || kindRaw === 'follows' ? kindRaw : 'relates_to'
+    const otherId = fromTask === taskId ? toTask : fromTask
+    const otherTitle = tasks.find((candidate) => candidate.id === otherId)?.title ?? otherId
+    const relation: LocalRelation = {
+      id: event.entity_id,
+      workspace: event.workspace,
+      from_task: fromTask,
+      to_task: toTask,
+      kind,
+    }
+    return [{ label: 'Relacja', text: relationText(relation, taskId, otherTitle) }]
+  }
   if (event.action !== 'tasks.update') return []
   const before = parseSnapshot(event.before_json)
   const after = parseSnapshot(event.after_json)
@@ -444,6 +463,7 @@ const TaskEditor = ({
   const [commentBusy, setCommentBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const pendingRelationDraft = Boolean(relationTarget)
 
   useEffect(
     () => () => {
@@ -451,6 +471,16 @@ const TaskEditor = ({
     },
     [],
   )
+
+  useEffect(() => {
+    if (!pendingRelationDraft) return
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handler)
+    return () => window.removeEventListener('beforeunload', handler)
+  }, [pendingRelationDraft])
 
   const persistNow = async () => {
     const current = draftRef.current
@@ -504,7 +534,12 @@ const TaskEditor = ({
     await queuePersist()
   }
 
+  const confirmDiscardPendingRelation = () =>
+    !pendingRelationDraft ||
+    window.confirm('Wybrano zadanie do relacji, ale jej nie dodano. Odrzucić zmiany?')
+
   const flushAndClose = async () => {
+    if (!confirmDiscardPendingRelation()) return
     await flushPending()
     onClose()
   }
@@ -617,14 +652,14 @@ const TaskEditor = ({
   }
 
   const requestOpenTask = async (id: string) => {
-    if (id === task.id) return
+    if (id === task.id || !confirmDiscardPendingRelation()) return
     await flushPending()
     onOpenTask(id)
   }
 
   const handleFollowUp = async () => {
     const nextTitle = followUpTitle.trim()
-    if (!nextTitle || followUpBusy) return
+    if (!nextTitle || followUpBusy || !confirmDiscardPendingRelation()) return
     setFollowUpBusy(true)
     setError('')
     try {
@@ -717,6 +752,11 @@ const TaskEditor = ({
   let saveLabel = 'Zapisano'
   if (saveState === 'saving') saveLabel = 'Zapisuję...'
   else if (saveState === 'error') saveLabel = 'Błąd zapisu'
+  let saveTone = saveState === 'error' ? 'text-danger' : 'text-muted'
+  if (pendingRelationDraft) {
+    saveLabel = 'Niezapisane zmiany'
+    saveTone = 'text-warn'
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px] md:p-3" role="dialog" aria-modal="true">
@@ -773,12 +813,7 @@ const TaskEditor = ({
                   <h2 className="truncate text-base font-semibold">{draft.inbox ? 'Inbox' : 'Zadanie'}</h2>
                 </div>
               </div>
-              <span
-                data-testid="save-state"
-                className={`shrink-0 text-xs font-medium ${
-                  saveState === 'error' ? 'text-danger' : 'text-muted'
-                }`}
-              >
+              <span data-testid="save-state" className={`shrink-0 text-xs font-medium ${saveTone}`}>
                 {saveLabel}
               </span>
             </header>
@@ -980,12 +1015,12 @@ const TaskEditor = ({
                       />
                     </label>
                     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
-                      <span className="text-sm text-muted">Poza Inboxem</span>
+                      <span className="text-sm text-muted">W Inboxie</span>
                       <input
                         type="checkbox"
-                        checked={!draft.inbox}
+                        checked={draft.inbox}
                         onChange={(event) =>
-                          updateDraft((current) => ({ ...current, inbox: !event.target.checked }))
+                          updateDraft((current) => ({ ...current, inbox: event.target.checked }))
                         }
                         className="size-5 accent-[#c96f2e]"
                       />
@@ -1375,13 +1410,13 @@ const TaskEditor = ({
                   </div>
                 </section>
 
-                <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                <section data-testid="task-history" className="rounded-2xl border border-line bg-paper/40 p-4">
                   <p className="mb-3 text-sm font-semibold">Historia zmian</p>
                   {sortedEvents.length > 0 ? (
                     <>
                       <ol className="space-y-2.5">
                         {visibleEvents.map((event) => {
-                          const changes = eventChanges(event, sortedTags)
+                          const changes = eventChanges(event, sortedTags, allTasks, task.id)
                           return (
                             <li key={event.id} className="rounded-xl border border-line bg-panel px-3.5 py-3">
                               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">

@@ -98,7 +98,7 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 ### Requirement: Task editor panel
 Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, due date, kind, Today and Inbox toggles, harmonogram fields, relations, follow-up, comments and history. Attributes SHALL be displayed as read rows first, and an edit control for an attribute SHALL appear only after the user taps that row; tapping the title or description SHALL switch it to an input or textarea. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń and Gotowe visible while the content scrolls. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Termin SHALL be a date-only input without a time, while reminder remains a datetime input. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
 
-The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected tags SHALL show as coloured pills in the detail view.
+The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox flag is true, so checking it keeps the task in Inbox and unchecking moves it out. The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected tags SHALL show as coloured pills in the detail view.
 
 #### Scenario: One detail screen shows key fields
 - **WHEN** the user opens a task from Inbox or from another list
@@ -161,6 +161,18 @@ The task editor SHALL auto-save every edit to the local store without a Save but
 #### Scenario: Close does not ask and keeps edits
 - **WHEN** the user edits the title and taps the close button or Gotowe
 - **THEN** no discarded-changes confirmation appears, the pending edit is flushed and reopening the task shows the saved title
+
+#### Scenario: Pending relation draft warns before leaving
+- **WHEN** the user selects a relation target without activating Dodaj relację and closes the editor, switches to a linked task or starts a follow-up
+- **THEN** the header shows Niezapisane zmiany and a confirmation asks whether to discard the unadded relation; cancelling keeps the editor and selected target
+
+#### Scenario: Added relation does not leave a draft warning
+- **WHEN** the user activates Dodaj relację and the relation is created
+- **THEN** the pending target clears, the relation appears immediately and closing the editor does not ask about that relation
+
+#### Scenario: Inbox checkbox reflects inbox flag
+- **WHEN** a captured task is open in the detail view
+- **THEN** W Inboxie is checked; unchecking it moves the task out of Inbox automatically and reopening shows it unchecked
 
 #### Scenario: Blank title is rejected
 - **WHEN** the user clears the title and leaves it empty

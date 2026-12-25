@@ -7,7 +7,7 @@ import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
 import { isDoneExpired } from './lib/visibility.ts'
 import { prepareWorkspace } from './lib/workspace.ts'
-import type { LocalTask } from './model.ts'
+import type { LocalEvent, LocalTask } from './model.ts'
 import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
@@ -225,6 +225,19 @@ const dueStateClasses: Record<DueState, string> = {
   today: 'font-semibold text-accent',
   normal: 'text-muted',
   none: 'text-muted',
+}
+
+const eventTouchesTask = (event: LocalEvent, taskId: string) => {
+  if (event.entity === 'tasks' && event.entity_id === taskId) return true
+  if (event.entity !== 'task_relations') return false
+  const raw = event.after_json || event.before_json
+  if (!raw) return false
+  try {
+    const record = JSON.parse(raw) as { from_task?: string; to_task?: string }
+    return record.from_task === taskId || record.to_task === taskId
+  } catch {
+    return false
+  }
 }
 
 const shortDueLabel = (dateKey: string, todayKey: string) => {
@@ -1406,7 +1419,7 @@ const App = () => {
           relations={relations}
           allTasks={tasks}
           comments={comments.filter((comment) => comment.task === selected.id)}
-          events={events.filter((event) => event.entity === 'tasks' && event.entity_id === selected.id)}
+          events={events.filter((event) => eventTouchesTask(event, selected.id))}
           onClose={closeEditor}
           onSave={async (id, changes) => {
             await updateTask(id, changes)
