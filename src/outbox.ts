@@ -20,7 +20,14 @@ const enqueue = async (
       await db.outbox.bulkDelete(pending.map((item) => item.seq!).filter((seq) => seq !== undefined))
       return
     }
-    await db.outbox.update(pendingCreate.seq!, { payload, createdAt: nowIso() })
+    await db.outbox.delete(pendingCreate.seq!)
+    await db.outbox.add({
+      collection,
+      entityId,
+      operation: 'create',
+      payload,
+      createdAt: nowIso(),
+    })
     return
   }
   const pendingUpdate = pending.find((item) => item.operation === 'update')
@@ -36,7 +43,14 @@ const enqueue = async (
     return
   }
   if (operation === 'update' && pendingUpdate) {
-    await db.outbox.update(pendingUpdate.seq!, { payload, createdAt: nowIso() })
+    await db.outbox.delete(pendingUpdate.seq!)
+    await db.outbox.add({
+      collection,
+      entityId,
+      operation: 'update',
+      payload,
+      createdAt: nowIso(),
+    })
     return
   }
   await db.outbox.add({

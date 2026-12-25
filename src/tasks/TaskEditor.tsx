@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { formatLocalDate, formatLocalDateTime, localDateKey } from '../lib/dates.ts'
 import { errorMessage } from '../lib/errors.ts'
 import type {
@@ -14,7 +14,7 @@ import type {
   TaskResolution,
   TaskStatus,
 } from '../model.ts'
-import { tagTone } from '../ui.ts'
+import { statusDot, statusLabel, tagTone } from '../ui.ts'
 import { relationChoices } from './relationKinds.ts'
 
 type Props = {
@@ -36,7 +36,39 @@ type Props = {
   onOpenTask: (id: string, revealInInbox?: boolean) => void
 }
 
-type EditorTab = 'details' | 'schedule' | 'links' | 'activity'
+type DetailField =
+  | 'title'
+  | 'description'
+  | 'status'
+  | 'resolution'
+  | 'priority'
+  | 'kind'
+  | 'dueAt'
+  | 'availableFrom'
+  | 'reminderAt'
+  | 'reminderRepeat'
+  | 'cadence'
+
+type Draft = {
+  title: string
+  description: string
+  status: TaskStatus
+  resolution: TaskResolution
+  priority: TaskPriority
+  kind: TaskKind
+  inbox: boolean
+  inToday: boolean
+  tags: string[]
+  availableFrom: string
+  dueAt: string
+  reminderAt: string
+  reminderRepeat: string
+  recurrenceKind: RecurrenceKind
+  recurrenceInterval: string
+  recurrenceWeekdays: string[]
+  recurrenceDay: string
+  recurrenceAnchor: string
+}
 
 const fieldClass =
   'w-full min-w-0 max-w-full rounded-xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15'
@@ -50,6 +82,24 @@ const resolutionLabels: Record<Exclude<TaskResolution, ''>, string> = {
   duplicate: 'Duplikat',
 }
 
+const priorityLabels: Record<TaskPriority, string> = {
+  normal: 'Standardowy',
+  high: 'Wysoki',
+}
+
+const kindLabels: Record<TaskKind, string> = {
+  task: 'Zadanie',
+  event: 'Wydarzenie',
+}
+
+const recurrenceLabels: Record<RecurrenceKind, string> = {
+  none: 'Brak',
+  after_completion: 'Co N dni po ukończeniu',
+  weekdays: 'W wybrane dni tygodnia',
+  day_of_month: 'W wybrany dzień miesiąca',
+  yearly: 'Co rok w dacie MM-DD',
+}
+
 const weekdayOptions = [
   ['mon', 'pn'],
   ['tue', 'wt'],
@@ -58,13 +108,6 @@ const weekdayOptions = [
   ['fri', 'pt'],
   ['sat', 'sb'],
   ['sun', 'nd'],
-]
-
-const editorTabs: Array<{ id: EditorTab; label: string }> = [
-  { id: 'details', label: 'Zadanie' },
-  { id: 'schedule', label: 'Harmonogram' },
-  { id: 'links', label: 'Relacje' },
-  { id: 'activity', label: 'Aktywność' },
 ]
 
 const pad2 = (value: number) => String(value).padStart(2, '0')
@@ -87,6 +130,53 @@ const fromDateInput = (value: string) => {
 const fromLocalInput = (value: string) => {
   if (!value) return ''
   return new Date(value).toISOString()
+}
+
+const draftFromTask = (task: LocalTask): Draft => ({
+  title: task.title,
+  description: task.description,
+  status: task.status,
+  resolution: task.resolution,
+  priority: task.priority,
+  kind: task.kind ?? 'task',
+  inbox: task.inbox,
+  inToday: task.in_today,
+  tags: task.tags ?? [],
+  availableFrom: toDateInput(task.available_from),
+  dueAt: toDateInput(task.due_at),
+  reminderAt: toLocalInput(task.reminder_at),
+  reminderRepeat: String(task.reminder_repeat_minutes > 0 ? task.reminder_repeat_minutes : ''),
+  recurrenceKind: task.recurrence_kind ?? 'none',
+  recurrenceInterval: String(task.recurrence_interval > 0 ? task.recurrence_interval : ''),
+  recurrenceWeekdays: task.recurrence_weekdays ?? [],
+  recurrenceDay: String(task.recurrence_day > 0 ? task.recurrence_day : ''),
+  recurrenceAnchor: task.recurrence_anchor ?? '',
+})
+
+const changesFromDraft = (draft: Draft): Partial<LocalTask> => {
+  let repeatValue = 0
+  if (Number(draft.reminderRepeat) > 0) repeatValue = Number(draft.reminderRepeat)
+  else if (draft.reminderAt) repeatValue = 30
+  return {
+    title: draft.title.trim(),
+    description: draft.description,
+    status: draft.status,
+    resolution: draft.status === 'done' ? draft.resolution || 'completed' : '',
+    priority: draft.priority,
+    kind: draft.kind,
+    inbox: draft.inbox,
+    in_today: draft.inToday,
+    tags: draft.tags,
+    available_from: fromDateInput(draft.availableFrom),
+    due_at: fromDateInput(draft.dueAt),
+    reminder_at: fromLocalInput(draft.reminderAt),
+    reminder_repeat_minutes: repeatValue,
+    recurrence_kind: draft.recurrenceKind,
+    recurrence_interval: Number(draft.recurrenceInterval) > 0 ? Number(draft.recurrenceInterval) : 0,
+    recurrence_weekdays: draft.recurrenceKind === 'weekdays' ? draft.recurrenceWeekdays : [],
+    recurrence_day: Number(draft.recurrenceDay) > 0 ? Number(draft.recurrenceDay) : 0,
+    recurrence_anchor: draft.recurrenceKind === 'yearly' ? draft.recurrenceAnchor.trim() : '',
+  }
 }
 
 const relationText = (relation: LocalRelation, taskId: string, otherTitle: string) => {
@@ -300,6 +390,19 @@ const CloseIcon = ({ className = 'size-5' }: { className?: string }) => (
   </svg>
 )
 
+const CheckIcon = ({ className = 'size-5' }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} className={className} aria-hidden="true">
+    <path d="M5 12l5 5L20 7" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
+const SearchIcon = ({ className = 'size-4' }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true">
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-4-4" strokeLinecap="round" />
+  </svg>
+)
+
 const TaskEditor = ({
   task,
   allTags,
@@ -318,33 +421,18 @@ const TaskEditor = ({
   onCreateComment,
   onOpenTask,
 }: Props) => {
-  const [tab, setTab] = useState<EditorTab>('details')
+  const [draft, setDraft] = useState<Draft>(() => draftFromTask(task))
+  const draftRef = useRef<Draft>(draft)
+  const lastSavedRef = useRef(JSON.stringify(changesFromDraft(draftFromTask(task))))
+  const saveTimer = useRef<number | null>(null)
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
+  const [editingField, setEditingField] = useState<DetailField | null>(null)
   const [historyExpanded, setHistoryExpanded] = useState(false)
-  const [title, setTitle] = useState(task.title)
-  const [description, setDescription] = useState(task.description)
-  const [status, setStatus] = useState<TaskStatus>(task.status)
-  const [resolution, setResolution] = useState<TaskResolution>(task.resolution)
-  const [priority, setPriority] = useState<TaskPriority>(task.priority)
-  const [kind, setKind] = useState<TaskKind>(task.kind ?? 'task')
-  const [inbox, setInbox] = useState(task.inbox)
-  const [inToday, setInToday] = useState(task.in_today)
-  const [selectedTags, setSelectedTags] = useState<string[]>(task.tags ?? [])
-  const [availableFrom, setAvailableFrom] = useState(toDateInput(task.available_from))
-  const [dueAt, setDueAt] = useState(toDateInput(task.due_at))
-  const [reminderAt, setReminderAt] = useState(toLocalInput(task.reminder_at))
-  const [reminderRepeat, setReminderRepeat] = useState(
-    String(task.reminder_repeat_minutes > 0 ? task.reminder_repeat_minutes : ''),
-  )
-  const [recurrenceKind, setRecurrenceKind] = useState<RecurrenceKind>(task.recurrence_kind ?? 'none')
-  const [recurrenceInterval, setRecurrenceInterval] = useState(
-    String(task.recurrence_interval > 0 ? task.recurrence_interval : ''),
-  )
-  const [recurrenceWeekdays, setRecurrenceWeekdays] = useState<string[]>(task.recurrence_weekdays ?? [])
-  const [recurrenceDay, setRecurrenceDay] = useState(String(task.recurrence_day > 0 ? task.recurrence_day : ''))
-  const [recurrenceAnchor, setRecurrenceAnchor] = useState(task.recurrence_anchor ?? '')
-  const [tagName, setTagName] = useState('')
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
+  const [tagPickerSelection, setTagPickerSelection] = useState<string[]>([])
   const [tagQuery, setTagQuery] = useState('')
+  const [tagName, setTagName] = useState('')
   const [tagBusy, setTagBusy] = useState(false)
   const [relationKind, setRelationKind] = useState<RelationChoice>('relates_to')
   const [relationTarget, setRelationTarget] = useState('')
@@ -356,51 +444,72 @@ const TaskEditor = ({
   const [commentBusy, setCommentBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [initialSnapshot] = useState(() =>
-    JSON.stringify({
-      title: task.title,
-      description: task.description,
-      status: task.status,
-      resolution: task.resolution,
-      priority: task.priority,
-      kind: task.kind ?? 'task',
-      inbox: task.inbox,
-      inToday: task.in_today,
-      tags: [...(task.tags ?? [])].sort(),
-      availableFrom: toDateInput(task.available_from),
-      dueAt: toDateInput(task.due_at),
-      reminderAt: toLocalInput(task.reminder_at),
-      reminderRepeat: String(task.reminder_repeat_minutes > 0 ? task.reminder_repeat_minutes : ''),
-      recurrenceKind: task.recurrence_kind ?? 'none',
-      recurrenceInterval: String(task.recurrence_interval > 0 ? task.recurrence_interval : ''),
-      recurrenceWeekdays: [...(task.recurrence_weekdays ?? [])].sort(),
-      recurrenceDay: String(task.recurrence_day > 0 ? task.recurrence_day : ''),
-      recurrenceAnchor: task.recurrence_anchor ?? '',
-    }),
+
+  useEffect(
+    () => () => {
+      if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    },
+    [],
   )
-  const currentSnapshot = JSON.stringify({
-    title,
-    description,
-    status,
-    resolution,
-    priority,
-    kind,
-    inbox,
-    inToday,
-    tags: [...selectedTags].sort(),
-    availableFrom,
-    dueAt,
-    reminderAt,
-    reminderRepeat,
-    recurrenceKind,
-    recurrenceInterval,
-    recurrenceWeekdays: [...recurrenceWeekdays].sort(),
-    recurrenceDay,
-    recurrenceAnchor,
-  })
-  const dirty = currentSnapshot !== initialSnapshot
+
+  const persistNow = async () => {
+    const current = draftRef.current
+    if (!current.title.trim()) return
+    const changes = changesFromDraft(current)
+    const signature = JSON.stringify(changes)
+    if (signature === lastSavedRef.current) return
+    setSaveState('saving')
+    setError('')
+    try {
+      await onSave(task.id, changes)
+      lastSavedRef.current = signature
+      setSaveState('saved')
+    } catch (caught) {
+      setSaveState('error')
+      setError(errorMessage(caught))
+    }
+  }
+
+  const queuePersist = () => {
+    const next = saveQueue.current.then(() => persistNow())
+    saveQueue.current = next.catch(() => {})
+    return next
+  }
+
+  const clearTimer = () => {
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = null
+    }
+  }
+
+  const updateDraft = (updater: (current: Draft) => Draft, immediate = true) => {
+    const next = updater(draftRef.current)
+    draftRef.current = next
+    setDraft(next)
+    clearTimer()
+    if (!next.title.trim()) return
+    if (immediate) {
+      void queuePersist()
+    } else {
+      saveTimer.current = window.setTimeout(() => {
+        saveTimer.current = null
+        void queuePersist()
+      }, 500)
+    }
+  }
+
+  const flushPending = async () => {
+    clearTimer()
+    await queuePersist()
+  }
+
+  const flushAndClose = async () => {
+    await flushPending()
+    onClose()
+  }
+
   const isDeleted = Boolean(task.deleted_at)
-  const canSave = title.trim() !== '' && (status !== 'done' || resolution !== '') && !busy
   const taskRelations = relations.filter((relation) => relation.from_task === task.id || relation.to_task === task.id)
   const otherTasks = allTasks.filter((candidate) => candidate.id !== task.id && !candidate.deleted_at)
   const relationSearch = relationQuery.trim().toLocaleLowerCase('pl')
@@ -418,7 +527,7 @@ const TaskEditor = ({
         )
     : []
   const sortedTags = [...allTags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
-  const selectedTagList = sortedTags.filter((tag) => selectedTags.includes(tag.id))
+  const selectedTagList = sortedTags.filter((tag) => draft.tags.includes(tag.id))
   const tagSearch = tagQuery.trim().toLocaleLowerCase('pl')
   const filteredTags = sortedTags.filter((tag) => !tagSearch || tag.name.toLocaleLowerCase('pl').includes(tagSearch))
   const sortedComments = [...comments].sort((left, right) => left.created.localeCompare(right.created))
@@ -427,42 +536,22 @@ const TaskEditor = ({
   const hiddenHistoryCount = Math.min(sortedEvents.length, 40) - 5
   const selectedTarget = relationTarget ? otherTasks.find((candidate) => candidate.id === relationTarget) ?? null : null
 
-  useEffect(() => {
-    if (!dirty) return
-    const handler = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [dirty])
-
-  const confirmDiscard = () => !dirty || window.confirm('Masz niezapisane zmiany. Odrzucić je?')
-
-  const requestClose = () => {
-    if (confirmDiscard()) onClose()
+  const openTagPicker = () => {
+    setTagPickerSelection([...draftRef.current.tags])
+    setTagQuery('')
+    setTagName('')
+    setTagPickerOpen(true)
   }
 
-  const requestOpenTask = (id: string) => {
-    if (id === task.id || !confirmDiscard()) return
-    onOpenTask(id)
-  }
-
-  const handleStatus = (value: TaskStatus) => {
-    setStatus(value)
-    if (value !== 'done') setResolution('')
-  }
-
-  const toggleTag = (id: string) => {
-    setSelectedTags((current) =>
+  const togglePickerTag = (id: string) => {
+    setTagPickerSelection((current) =>
       current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
     )
   }
 
-  const toggleWeekday = (id: string) => {
-    setRecurrenceWeekdays((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    )
+  const confirmTagPicker = () => {
+    updateDraft((current) => ({ ...current, tags: tagPickerSelection }))
+    setTagPickerOpen(false)
   }
 
   const handleAddTag = async () => {
@@ -473,12 +562,30 @@ const TaskEditor = ({
     try {
       const tag = await onCreateTag(name)
       setTagName('')
-      setSelectedTags((current) => (current.includes(tag.id) ? current : [...current, tag.id]))
+      setTagPickerSelection((current) => (current.includes(tag.id) ? current : [...current, tag.id]))
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
       setTagBusy(false)
     }
+  }
+
+  const handleStatus = (value: TaskStatus) => {
+    updateDraft((current) => ({
+      ...current,
+      status: value,
+      resolution: value === 'done' ? current.resolution || 'completed' : '',
+    }))
+    setEditingField(null)
+  }
+
+  const toggleWeekday = (id: string) => {
+    updateDraft((current) => ({
+      ...current,
+      recurrenceWeekdays: current.recurrenceWeekdays.includes(id)
+        ? current.recurrenceWeekdays.filter((item) => item !== id)
+        : [...current.recurrenceWeekdays, id],
+    }))
   }
 
   const handleAddRelation = async () => {
@@ -509,13 +616,19 @@ const TaskEditor = ({
     }
   }
 
+  const requestOpenTask = async (id: string) => {
+    if (id === task.id) return
+    await flushPending()
+    onOpenTask(id)
+  }
+
   const handleFollowUp = async () => {
     const nextTitle = followUpTitle.trim()
     if (!nextTitle || followUpBusy) return
-    if (!confirmDiscard()) return
     setFollowUpBusy(true)
     setError('')
     try {
+      await flushPending()
       const nextTask = await onCreateFollowUp(task, nextTitle)
       setFollowUpTitle('')
       onOpenTask(nextTask.id, true)
@@ -541,45 +654,9 @@ const TaskEditor = ({
     }
   }
 
-  const handleSave = async (event: FormEvent) => {
-    event.preventDefault()
-    if (!canSave) return
-    setBusy(true)
-    setError('')
-    let repeatValue = 0
-    if (Number(reminderRepeat) > 0) repeatValue = Number(reminderRepeat)
-    else if (reminderAt) repeatValue = 30
-    try {
-      await onSave(task.id, {
-        title: title.trim(),
-        description,
-        status,
-        resolution: status === 'done' ? resolution : '',
-        priority,
-        kind,
-        inbox,
-        in_today: inToday,
-        tags: selectedTags,
-        available_from: fromDateInput(availableFrom),
-        due_at: fromDateInput(dueAt),
-        reminder_at: fromLocalInput(reminderAt),
-        reminder_repeat_minutes: repeatValue,
-        recurrence_kind: recurrenceKind,
-        recurrence_interval: Number(recurrenceInterval) > 0 ? Number(recurrenceInterval) : 0,
-        recurrence_weekdays: recurrenceKind === 'weekdays' ? recurrenceWeekdays : [],
-        recurrence_day: Number(recurrenceDay) > 0 ? Number(recurrenceDay) : 0,
-        recurrence_anchor: recurrenceKind === 'yearly' ? recurrenceAnchor.trim() : '',
-      })
-      onClose()
-    } catch (caught) {
-      setError(errorMessage(caught))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const handleDelete = async () => {
     if (!window.confirm('Usunąć zadanie? Będzie można je przywrócić z widoku Usunięte.')) return
+    clearTimer()
     setBusy(true)
     setError('')
     try {
@@ -605,10 +682,30 @@ const TaskEditor = ({
     }
   }
 
+  const editRow = (field: DetailField, label: string, value: ReactNode, control: ReactNode) => {
+    const active = editingField === field
+    return (
+      <div key={field} data-detail-row={field}>
+        <button
+          type="button"
+          aria-expanded={active}
+          onClick={() => setEditingField(active ? null : field)}
+          className="flex min-h-12 w-full items-center justify-between gap-4 px-4 py-2.5 text-left transition hover:bg-panel/60"
+        >
+          <span className="shrink-0 text-sm text-muted">{label}</span>
+          <span className="min-w-0 truncate text-right text-sm font-medium text-ink">{value}</span>
+        </button>
+        {active ? <div className="px-4 pb-3">{control}</div> : null}
+      </div>
+    )
+  }
+
   const closeButton = (
     <button
       type="button"
-      onClick={requestClose}
+      onClick={() => {
+        void flushAndClose()
+      }}
       aria-label="Zamknij"
       title="Zamknij"
       className="grid size-10 shrink-0 place-items-center rounded-xl border border-transparent text-muted transition hover:border-line hover:bg-paper hover:text-ink"
@@ -617,9 +714,13 @@ const TaskEditor = ({
     </button>
   )
 
+  let saveLabel = 'Zapisano'
+  if (saveState === 'saving') saveLabel = 'Zapisuję...'
+  else if (saveState === 'error') saveLabel = 'Błąd zapisu'
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px] md:p-3" role="dialog" aria-modal="true">
-      <div className="flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink shadow-2xl md:h-full md:w-[min(700px,100%)] md:rounded-3xl">
+      <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink shadow-2xl md:h-full md:w-[min(700px,100%)] md:rounded-3xl">
         {isDeleted ? (
           <>
             <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
@@ -627,7 +728,15 @@ const TaskEditor = ({
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Usunięte</p>
                 <h2 className="mt-0.5 text-lg font-semibold">Usunięte zadanie</h2>
               </div>
-              {closeButton}
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Zamknij"
+                title="Zamknij"
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-transparent text-muted transition hover:border-line hover:bg-paper hover:text-ink"
+              >
+                <CloseIcon />
+              </button>
             </header>
             <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-6">
               <div className="rounded-2xl border border-line bg-paper/50 p-4">
@@ -646,676 +755,813 @@ const TaskEditor = ({
                 >
                   {busy ? 'Przywracanie...' : 'Przywróć'}
                 </button>
-                <button type="button" onClick={requestClose} className={secondaryButton}>
+                <button type="button" onClick={onClose} className={secondaryButton}>
                   Anuluj
                 </button>
               </div>
             </div>
           </>
         ) : (
-          <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
-            <header className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent">Zadanie</p>
-                <h2 className="mt-0.5 truncate text-lg font-semibold">Edytuj zadanie</h2>
-                {dirty ? <p className="mt-0.5 text-xs font-medium text-warn">Niezapisane zmiany</p> : null}
+          <>
+            <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2">
+                {closeButton}
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
+                    {draft.kind === 'event' ? 'Wydarzenie' : 'Zadanie'}
+                  </p>
+                  <h2 className="truncate text-base font-semibold">{draft.inbox ? 'Inbox' : 'Zadanie'}</h2>
+                </div>
               </div>
-              {closeButton}
+              <span
+                data-testid="save-state"
+                className={`shrink-0 text-xs font-medium ${
+                  saveState === 'error' ? 'text-danger' : 'text-muted'
+                }`}
+              >
+                {saveLabel}
+              </span>
             </header>
 
-            <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-4 sm:px-6" role="tablist" aria-label="Sekcje zadania">
-              {editorTabs.map((item) => {
-                const active = tab === item.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setTab(item.id)}
-                    className={`relative shrink-0 px-3 py-3 text-sm font-medium transition ${
-                      active ? 'text-accent' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    {item.label}
-                    {active ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" /> : null}
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-              {tab === 'details' ? (
-                <div className="space-y-5">
-                  <label className="block">
-                    <span className={labelClass}>Tytuł</span>
-                    <input value={title} onChange={(event) => setTitle(event.target.value)} className={fieldClass} />
-                  </label>
-
-                  <section className="min-w-0 rounded-2xl border border-line bg-paper/40 p-4">
-                    <div className="mb-3 flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-semibold">Tagi</p>
-                        <p className="text-xs text-muted">Wybierz tagi albo dodaj nowy.</p>
-                      </div>
-                      <span className="rounded-full bg-panel px-2 py-0.5 text-[10px] font-semibold text-muted">{selectedTags.length} wybrane</span>
-                    </div>
-                    {selectedTagList.length > 0 ? (
-                      <div className="flex flex-wrap gap-2">
-                        {selectedTagList.map((tag) => {
-                          const tone = tagTone(tag.name)
-                          return (
-                            <span
-                              key={tag.id}
-                              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-2.5 py-1 text-sm font-medium text-ink"
-                            >
-                              <span className={`size-2 rounded-full ${tone.dot}`} />
-                              <span className="max-w-52 truncate">#{tag.name}</span>
-                              <button
-                                type="button"
-                                onClick={() => toggleTag(tag.id)}
-                                aria-label={`Usuń tag ${tag.name}`}
-                                className="ml-0.5 grid size-7 shrink-0 place-items-center rounded-md text-muted transition hover:bg-panel hover:text-ink"
-                              >
-                                <CloseIcon className="size-3.5" />
-                              </button>
-                            </span>
-                          )
-                        })}
-                      </div>
-                    ) : (
-                      <p className="rounded-xl border border-dashed border-line bg-panel px-3 py-2.5 text-xs text-muted">Brak wybranych tagów.</p>
-                    )}
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+              <div className="space-y-5">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2" data-testid="task-tags">
+                    {selectedTagList.map((tag) => (
+                      <span
+                        key={tag.id}
+                        className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${tagTone(tag.name).pill}`}
+                      >
+                        #{tag.name}
+                      </span>
+                    ))}
                     <button
                       type="button"
-                      onClick={() => setTagPickerOpen((open) => !open)}
-                      aria-expanded={tagPickerOpen}
-                      className={`${secondaryButton} mt-3 w-full sm:w-auto`}
+                      onClick={openTagPicker}
+                      aria-label="Wybierz tagi"
+                      className="inline-flex min-h-8 items-center gap-1 rounded-full border border-dashed border-line px-2.5 py-1 text-xs font-medium text-muted transition hover:border-accent/50 hover:text-accent"
                     >
-                      {tagPickerOpen ? 'Zwiń tagi' : 'Wybierz tagi'}
+                      + Tagi
                     </button>
-                    {tagPickerOpen ? (
-                      <div className="mt-3 min-w-0 rounded-xl border border-line bg-panel p-2.5">
-                        <input
-                          value={tagQuery}
-                          onChange={(event) => setTagQuery(event.target.value)}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') event.preventDefault()
-                          }}
-                          placeholder="Szukaj tagu..."
-                          aria-label="Szukaj tagu"
-                          className={`${fieldClass} py-2`}
-                        />
-                        <div className="mt-2 max-h-72 space-y-1 overflow-y-auto pr-1">
-                          {filteredTags.map((tag) => {
-                            const tone = tagTone(tag.name)
-                            const selected = selectedTags.includes(tag.id)
-                            return (
-                              <button
-                                key={tag.id}
-                                type="button"
-                                onClick={() => toggleTag(tag.id)}
-                                aria-pressed={selected}
-                                className={`flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm transition ${
-                                  selected
-                                    ? 'border-accent/40 bg-accent-soft font-medium text-ink'
-                                    : 'border-transparent text-ink hover:border-line hover:bg-paper'
-                                }`}
-                              >
-                                <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
-                                <span className="min-w-0 flex-1 truncate">#{tag.name}</span>
-                                {selected ? <span className="text-xs font-semibold text-accent">Wybrany</span> : null}
-                              </button>
-                            )
-                          })}
-                          {filteredTags.length === 0 ? <p className="px-2 py-3 text-xs text-muted">Brak pasujących tagów.</p> : null}
-                        </div>
-                      </div>
-                    ) : null}
-                    <div className="mt-3 flex gap-2">
-                      <input
-                        value={tagName}
-                        onChange={(event) => setTagName(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault()
-                            void handleAddTag()
-                          }
-                        }}
-                        placeholder="Nowy tag"
-                        className={`${fieldClass} min-w-0 flex-1 py-2`}
-                      />
-                      <button type="button" onClick={handleAddTag} className={secondaryButton}>
-                        {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
-                      </button>
-                    </div>
-                  </section>
-
-                  <div className="min-w-0">
-                    <label htmlFor="task-due-at" className={labelClass}>
-                      Termin
-                    </label>
-                    <input
-                      id="task-due-at"
-                      type="date"
-                      value={dueAt}
-                      onChange={(event) => setDueAt(event.target.value)}
-                      className={fieldClass}
-                    />
-                    {dueAt ? (
-                      <button
-                        type="button"
-                        onClick={() => setDueAt('')}
-                        className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
-                      >
-                        Wyczyść termin
-                      </button>
-                    ) : null}
                   </div>
 
-                  <label className="block">
-                    <span className={labelClass}>Opis</span>
+                  {editingField === 'title' ? (
+                    <input
+                      aria-label="Tytuł"
+                      value={draft.title}
+                      autoFocus
+                      onChange={(event) => updateDraft((current) => ({ ...current, title: event.target.value }), false)}
+                      onBlur={() => {
+                        void flushPending()
+                        setEditingField(null)
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') event.currentTarget.blur()
+                      }}
+                      className="w-full rounded-xl border border-line bg-panel px-3 py-2 text-xl font-semibold text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="task-title"
+                      aria-label="Edytuj tytuł"
+                      onClick={() => setEditingField('title')}
+                      className="block w-full break-words rounded-xl text-left text-xl font-semibold leading-snug text-ink transition hover:text-accent"
+                    >
+                      {draft.title.trim() || 'Bez tytułu'}
+                    </button>
+                  )}
+                  {!draft.title.trim() ? <p className="text-xs text-danger">Tytuł nie może być pusty.</p> : null}
+
+                  {editingField === 'description' ? (
                     <textarea
-                      value={description}
-                      onChange={(event) => setDescription(event.target.value)}
-                      rows={3}
+                      aria-label="Opis"
+                      value={draft.description}
+                      autoFocus
+                      rows={4}
+                      placeholder="Dodaj opis..."
+                      onChange={(event) =>
+                        updateDraft((current) => ({ ...current, description: event.target.value }), false)
+                      }
+                      onBlur={() => {
+                        void flushPending()
+                        setEditingField(null)
+                      }}
                       className={`${fieldClass} resize-y`}
                     />
-                  </label>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label="Edytuj opis"
+                      onClick={() => setEditingField('description')}
+                      className="block w-full whitespace-pre-wrap break-words rounded-xl text-left text-sm leading-relaxed text-ink transition hover:text-accent"
+                    >
+                      {draft.description || <span className="text-muted">Dodaj opis...</span>}
+                    </button>
+                  )}
+                </div>
 
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="block">
-                      <span className={labelClass}>Typ</span>
-                      <select value={kind} onChange={(event) => setKind(event.target.value as TaskKind)} className={fieldClass}>
-                        <option value="task">Zadanie</option>
-                        <option value="event">Wydarzenie</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className={labelClass}>Status</span>
-                      <select value={status} onChange={(event) => handleStatus(event.target.value as TaskStatus)} className={fieldClass}>
+                <section className="overflow-hidden rounded-2xl border border-line bg-paper/40">
+                  <div className="divide-y divide-line">
+                    {editRow(
+                      'status',
+                      'Status',
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className={`size-2 rounded-full ${statusDot(draft.status)}`} />
+                        {statusLabel(draft.status)}
+                      </span>,
+                      <select
+                        aria-label="Status"
+                        value={draft.status}
+                        onChange={(event) => handleStatus(event.target.value as TaskStatus)}
+                        className={fieldClass}
+                      >
                         <option value="open">Otwarte</option>
                         <option value="in_progress">W trakcie</option>
                         <option value="done">Zrobione</option>
-                      </select>
-                    </label>
-                    <label className="block">
-                      <span className={labelClass}>Priorytet</span>
-                      <select value={priority} onChange={(event) => setPriority(event.target.value as TaskPriority)} className={fieldClass}>
+                      </select>,
+                    )}
+                    {draft.status === 'done'
+                      ? editRow(
+                          'resolution',
+                          'Resolution',
+                          draft.resolution ? resolutionLabels[draft.resolution] : 'Wybierz...',
+                          <select
+                            aria-label="Resolution"
+                            value={draft.resolution}
+                            onChange={(event) => {
+                              updateDraft((current) => ({
+                                ...current,
+                                resolution: event.target.value as TaskResolution,
+                              }))
+                              setEditingField(null)
+                            }}
+                            className={fieldClass}
+                          >
+                            <option value="">Wybierz...</option>
+                            <option value="completed">Wykonane</option>
+                            <option value="won't_do">Odrzucone (won't do)</option>
+                            <option value="duplicate">Duplikat</option>
+                          </select>,
+                        )
+                      : null}
+                    {editRow(
+                      'priority',
+                      'Priorytet',
+                      priorityLabels[draft.priority],
+                      <select
+                        aria-label="Priorytet"
+                        value={draft.priority}
+                        onChange={(event) => {
+                          updateDraft((current) => ({ ...current, priority: event.target.value as TaskPriority }))
+                          setEditingField(null)
+                        }}
+                        className={fieldClass}
+                      >
                         <option value="normal">Standardowy</option>
                         <option value="high">Wysoki</option>
-                      </select>
-                    </label>
-                    {status === 'done' ? (
-                      <label className="block sm:col-span-2">
-                        <span className={labelClass}>Resolution</span>
-                        <select value={resolution} onChange={(event) => setResolution(event.target.value as TaskResolution)} className={fieldClass}>
-                          <option value="">Wybierz...</option>
-                          <option value="completed">Wykonane</option>
-                          <option value="won't_do">Odrzucone (won't do)</option>
-                          <option value="duplicate">Duplikat</option>
-                        </select>
-                      </label>
-                    ) : null}
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-paper/40 p-3.5 transition hover:border-accent/40">
+                      </select>,
+                    )}
+                    {editRow(
+                      'dueAt',
+                      'Termin',
+                      draft.dueAt ? draft.dueAt : 'Brak',
+                      <div className="space-y-2">
+                        <input
+                          id="task-due-at"
+                          type="date"
+                          aria-label="Termin"
+                          value={draft.dueAt}
+                          onChange={(event) =>
+                            updateDraft((current) => ({ ...current, dueAt: event.target.value }))
+                          }
+                          className={fieldClass}
+                        />
+                        {draft.dueAt ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateDraft((current) => ({ ...current, dueAt: '' }))
+                              setEditingField(null)
+                            }}
+                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                          >
+                            Wyczyść termin
+                          </button>
+                        ) : null}
+                      </div>,
+                    )}
+                    {editRow(
+                      'kind',
+                      'Typ',
+                      kindLabels[draft.kind],
+                      <select
+                        aria-label="Typ"
+                        value={draft.kind}
+                        onChange={(event) => {
+                          updateDraft((current) => ({ ...current, kind: event.target.value as TaskKind }))
+                          setEditingField(null)
+                        }}
+                        className={fieldClass}
+                      >
+                        <option value="task">Zadanie</option>
+                        <option value="event">Wydarzenie</option>
+                      </select>,
+                    )}
+                    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
+                      <span className="text-sm text-muted">Dodaj do Today</span>
                       <input
                         type="checkbox"
-                        checked={!inbox}
-                        onChange={(event) => setInbox(!event.target.checked)}
-                        className="mt-0.5 size-4 accent-[#c96f2e]"
+                        checked={draft.inToday}
+                        onChange={(event) =>
+                          updateDraft((current) => ({ ...current, inToday: event.target.checked }))
+                        }
+                        className="size-5 accent-[#c96f2e]"
                       />
-                      <span>
-                        <span className="block text-sm font-medium">Poza Inboxem</span>
-                        <span className="text-xs text-muted">Inbox opuszcza się tylko ręcznie.</span>
-                      </span>
                     </label>
-                    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-paper/40 p-3.5 transition hover:border-accent/40">
+                    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
+                      <span className="text-sm text-muted">Poza Inboxem</span>
                       <input
                         type="checkbox"
-                        checked={inToday}
-                        onChange={(event) => setInToday(event.target.checked)}
-                        className="mt-0.5 size-4 accent-[#c96f2e]"
+                        checked={!draft.inbox}
+                        onChange={(event) =>
+                          updateDraft((current) => ({ ...current, inbox: !event.target.checked }))
+                        }
+                        className="size-5 accent-[#c96f2e]"
                       />
-                      <span>
-                        <span className="block text-sm font-medium">Dodaj do Today</span>
-                        <span className="text-xs text-muted">Ręcznie wybrany fokus na dziś.</span>
-                      </span>
                     </label>
                   </div>
-                </div>
-              ) : null}
+                </section>
 
-              {tab === 'schedule' ? (
-                <div className="space-y-5">
-                  <section className="min-w-0 rounded-2xl border border-line bg-paper/40 p-4">
-                    <p className="mb-4 text-sm font-semibold">Dostępność i przypomnienie</p>
-                    <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                      <div className="min-w-0">
-                        <label htmlFor="task-available-from" className={labelClass}>
-                          Dostępne od
-                        </label>
+                <section className="rounded-2xl border border-line bg-paper/40">
+                  <p className="px-4 pt-4 text-sm font-semibold">Harmonogram</p>
+                  <div className="mt-2 divide-y divide-line">
+                    {editRow(
+                      'availableFrom',
+                      'Dostępne od',
+                      draft.availableFrom || 'Brak',
+                      <div className="space-y-2">
                         <input
                           id="task-available-from"
                           type="date"
-                          value={availableFrom}
-                          onChange={(event) => setAvailableFrom(event.target.value)}
+                          aria-label="Dostępne od"
+                          value={draft.availableFrom}
+                          onChange={(event) =>
+                            updateDraft((current) => ({ ...current, availableFrom: event.target.value }))
+                          }
                           className={fieldClass}
                         />
-                        {availableFrom ? (
+                        {draft.availableFrom ? (
                           <button
                             type="button"
-                            onClick={() => setAvailableFrom('')}
-                            className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                            onClick={() => {
+                              updateDraft((current) => ({ ...current, availableFrom: '' }))
+                              setEditingField(null)
+                            }}
+                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
                           >
                             Wyczyść datę
                           </button>
                         ) : null}
-                      </div>
-                      <div className="min-w-0">
-                        <label htmlFor="task-reminder-at" className={labelClass}>
-                          Przypomnienie
-                        </label>
+                      </div>,
+                    )}
+                    {editRow(
+                      'reminderAt',
+                      'Przypomnienie',
+                      draft.reminderAt ? formatLocalDateTime(fromLocalInput(draft.reminderAt)) : 'Brak',
+                      <div className="space-y-2">
                         <input
                           id="task-reminder-at"
                           type="datetime-local"
-                          value={reminderAt}
-                          onChange={(event) => setReminderAt(event.target.value)}
+                          aria-label="Przypomnienie"
+                          value={draft.reminderAt}
+                          onChange={(event) =>
+                            updateDraft((current) => ({ ...current, reminderAt: event.target.value }))
+                          }
                           className={fieldClass}
                         />
-                        {reminderAt ? (
+                        {draft.reminderAt ? (
                           <button
                             type="button"
-                            onClick={() => setReminderAt('')}
-                            className="mt-2 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                            onClick={() => {
+                              updateDraft((current) => ({ ...current, reminderAt: '' }))
+                              setEditingField(null)
+                            }}
+                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
                           >
                             Wyczyść przypomnienie
                           </button>
                         ) : null}
-                      </div>
-                      <label className="block min-w-0">
-                        <span className={labelClass}>Powtarzaj co (min)</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={1440}
-                          placeholder="30"
-                          value={reminderRepeat}
-                          onChange={(event) => setReminderRepeat(event.target.value)}
+                      </div>,
+                    )}
+                    {editRow(
+                      'reminderRepeat',
+                      'Powtarzaj co (min)',
+                      draft.reminderRepeat || 'Brak',
+                      <input
+                        type="number"
+                        aria-label="Powtarzaj co (min)"
+                        min={1}
+                        max={1440}
+                        placeholder="30"
+                        value={draft.reminderRepeat}
+                        onChange={(event) =>
+                          updateDraft((current) => ({ ...current, reminderRepeat: event.target.value }))
+                        }
+                        className={fieldClass}
+                      />,
+                    )}
+                    {editRow(
+                      'cadence',
+                      'Kadencja',
+                      recurrenceLabels[draft.recurrenceKind],
+                      <div className="space-y-3">
+                        <select
+                          aria-label="Kadencja"
+                          value={draft.recurrenceKind}
+                          onChange={(event) =>
+                            updateDraft((current) => ({
+                              ...current,
+                              recurrenceKind: event.target.value as RecurrenceKind,
+                            }))
+                          }
                           className={fieldClass}
-                        />
-                      </label>
-                    </div>
-                  </section>
+                        >
+                          <option value="none">Brak</option>
+                          <option value="after_completion">Co N dni po ukończeniu</option>
+                          <option value="weekdays">W wybrane dni tygodnia</option>
+                          <option value="day_of_month">W wybrany dzień miesiąca</option>
+                          <option value="yearly">Co rok w dacie MM-DD</option>
+                        </select>
+                        {draft.recurrenceKind === 'after_completion' ? (
+                          <label className="block">
+                            <span className={labelClass}>Co ile dni</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={3650}
+                              aria-label="Co ile dni"
+                              value={draft.recurrenceInterval}
+                              onChange={(event) =>
+                                updateDraft((current) => ({
+                                  ...current,
+                                  recurrenceInterval: event.target.value,
+                                }))
+                              }
+                              className={fieldClass}
+                            />
+                          </label>
+                        ) : null}
+                        {draft.recurrenceKind === 'weekdays' ? (
+                          <div className="flex flex-wrap gap-2">
+                            {weekdayOptions.map(([id, label]) => (
+                              <label
+                                key={id}
+                                className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
+                                  draft.recurrenceWeekdays.includes(id)
+                                    ? 'border-accent bg-accent-soft text-accent'
+                                    : 'border-line bg-panel text-muted'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={draft.recurrenceWeekdays.includes(id)}
+                                  onChange={() => toggleWeekday(id)}
+                                  className="sr-only"
+                                />
+                                {label}
+                              </label>
+                            ))}
+                          </div>
+                        ) : null}
+                        {draft.recurrenceKind === 'day_of_month' ? (
+                          <label className="block">
+                            <span className={labelClass}>Dzień miesiąca (1-31)</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={31}
+                              aria-label="Dzień miesiąca"
+                              value={draft.recurrenceDay}
+                              onChange={(event) =>
+                                updateDraft((current) => ({ ...current, recurrenceDay: event.target.value }))
+                              }
+                              className={fieldClass}
+                            />
+                          </label>
+                        ) : null}
+                        {draft.recurrenceKind === 'yearly' ? (
+                          <label className="block">
+                            <span className={labelClass}>Data roczna (MM-DD)</span>
+                            <input
+                              value={draft.recurrenceAnchor}
+                              onChange={(event) =>
+                                updateDraft((current) => ({ ...current, recurrenceAnchor: event.target.value }))
+                              }
+                              placeholder="04-30"
+                              aria-label="Data roczna"
+                              className={fieldClass}
+                            />
+                          </label>
+                        ) : null}
+                        <p className="text-xs leading-relaxed text-muted">
+                          Po ukończeniu zadania powstanie kolejne z relacją follows i będzie widoczne po dacie
+                          dostępności.
+                        </p>
+                      </div>,
+                    )}
+                  </div>
+                </section>
 
-                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
-                    <p className="mb-4 text-sm font-semibold">Kadencja</p>
-                    <label className="block">
-                      <span className={labelClass}>Kadencja</span>
-                      <select value={recurrenceKind} onChange={(event) => setRecurrenceKind(event.target.value as RecurrenceKind)} className={fieldClass}>
-                        <option value="none">Brak</option>
-                        <option value="after_completion">Co N dni po ukończeniu</option>
-                        <option value="weekdays">W wybrane dni tygodnia</option>
-                        <option value="day_of_month">W wybrany dzień miesiąca</option>
-                        <option value="yearly">Co rok w dacie MM-DD</option>
+                <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                  <p className="mb-3 text-sm font-semibold">Relacje</p>
+                  {taskRelations.length > 0 ? (
+                    <ul className="mb-4 space-y-2">
+                      {taskRelations.map((relation) => {
+                        const otherId = relation.from_task === task.id ? relation.to_task : relation.from_task
+                        const otherTitle = allTasks.find((candidate) => candidate.id === otherId)?.title ?? otherId
+                        return (
+                          <li
+                            key={relation.id}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 text-xs"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void requestOpenTask(otherId)
+                              }}
+                              className="group flex min-h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg text-left text-ink transition hover:text-accent"
+                            >
+                              <span className="min-w-0 truncate">{relationText(relation, task.id, otherTitle)}</span>
+                              <span className="shrink-0 text-[11px] text-muted transition group-hover:text-accent">
+                                Otwórz
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleDeleteRelation(relation.id)
+                              }}
+                              disabled={relationBusy}
+                              className="shrink-0 px-1 font-medium text-danger transition hover:text-danger/80 disabled:opacity-50"
+                            >
+                              usuń
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  ) : (
+                    <p className="mb-4 text-xs text-muted">Brak relacji.</p>
+                  )}
+                  <div className="rounded-2xl border border-line bg-panel p-3.5 sm:p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Ten task</p>
+                    <p className="mt-1 break-words text-sm font-semibold text-ink">{task.title}</p>
+                    <label className="mt-4 block">
+                      <span className={labelClass}>Relacja</span>
+                      <select
+                        value={relationKind}
+                        onChange={(event) => setRelationKind(event.target.value as RelationChoice)}
+                        aria-label="Rodzaj relacji"
+                        className={`${fieldClass} py-2.5`}
+                      >
+                        {relationChoices.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
                       </select>
                     </label>
-                    {recurrenceKind === 'after_completion' ? (
-                      <label className="mt-4 block">
-                        <span className={labelClass}>Co ile dni</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={3650}
-                          value={recurrenceInterval}
-                          onChange={(event) => setRecurrenceInterval(event.target.value)}
-                          className={fieldClass}
-                        />
-                      </label>
-                    ) : null}
-                    {recurrenceKind === 'weekdays' ? (
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {weekdayOptions.map(([id, label]) => (
-                          <label
-                            key={id}
-                            className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
-                              recurrenceWeekdays.includes(id)
-                                ? 'border-accent bg-accent-soft text-accent'
-                                : 'border-line bg-panel text-muted'
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={recurrenceWeekdays.includes(id)}
-                              onChange={() => toggleWeekday(id)}
-                              className="sr-only"
-                            />
-                            {label}
-                          </label>
-                        ))}
-                      </div>
-                    ) : null}
-                    {recurrenceKind === 'day_of_month' ? (
-                      <label className="mt-4 block">
-                        <span className={labelClass}>Dzień miesiąca (1-31)</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={31}
-                          value={recurrenceDay}
-                          onChange={(event) => setRecurrenceDay(event.target.value)}
-                          className={fieldClass}
-                        />
-                      </label>
-                    ) : null}
-                    {recurrenceKind === 'yearly' ? (
-                      <label className="mt-4 block">
-                        <span className={labelClass}>Data roczna (MM-DD)</span>
-                        <input
-                          value={recurrenceAnchor}
-                          onChange={(event) => setRecurrenceAnchor(event.target.value)}
-                          placeholder="04-30"
-                          className={fieldClass}
-                        />
-                      </label>
-                    ) : null}
-                    <p className="mt-3 text-xs leading-relaxed text-muted">
-                      Po ukończeniu zadania powstanie kolejne z relacją follows i będzie widoczne po dacie dostępności.
-                    </p>
-                  </section>
-                </div>
-              ) : null}
-
-              {tab === 'links' ? (
-                <div className="space-y-5">
-                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
-                    <p className="mb-3 text-sm font-semibold">Relacje</p>
-                    {taskRelations.length > 0 ? (
-                      <ul className="mb-4 space-y-2">
-                        {taskRelations.map((relation) => {
-                          const otherId = relation.from_task === task.id ? relation.to_task : relation.from_task
-                          const otherTitle = allTasks.find((candidate) => candidate.id === otherId)?.title ?? otherId
-                          return (
-                            <li
-                              key={relation.id}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 text-xs"
+                    <div className="mt-4">
+                      <span className={labelClass}>Zadanie docelowe</span>
+                      {selectedTarget ? (
+                        <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
+                            Wybrany task docelowy
+                          </p>
+                          <div className="mt-1 flex items-center justify-between gap-3">
+                            <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink">
+                              {selectedTarget.title}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRelationTarget('')
+                                setRelationQuery('')
+                              }}
+                              className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-accent transition hover:bg-panel"
                             >
-                              <button
-                                type="button"
-                                onClick={() => requestOpenTask(otherId)}
-                                className="group flex min-h-9 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg text-left text-ink transition hover:text-accent"
-                              >
-                                <span className="min-w-0 truncate">{relationText(relation, task.id, otherTitle)}</span>
-                                <span className="shrink-0 text-[11px] text-muted transition group-hover:text-accent">Otwórz</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteRelation(relation.id)}
-                                disabled={relationBusy}
-                                className="shrink-0 px-1 font-medium text-danger transition hover:text-danger/80 disabled:opacity-50"
-                              >
-                                usuń
-                              </button>
+                              Zmień
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <input
+                            value={relationQuery}
+                            onChange={(event) => setRelationQuery(event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') event.preventDefault()
+                            }}
+                            placeholder="Szukaj zadania..."
+                            aria-label="Szukaj zadania do relacji"
+                            className={`${fieldClass} py-2.5`}
+                          />
+                          {relationSearch ? (
+                            <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-line bg-paper p-1.5">
+                              {relationMatches.map((candidate) => {
+                                let meta = ''
+                                if (candidate.status === 'done') meta = 'Zrobione'
+                                else if (candidate.status === 'in_progress') meta = 'W trakcie'
+                                else if (candidate.due_at) meta = formatLocalDate(candidate.due_at)
+                                return (
+                                  <button
+                                    key={candidate.id}
+                                    type="button"
+                                    data-relation-result={candidate.id}
+                                    onClick={() => setRelationTarget(candidate.id)}
+                                    className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-2 text-left text-sm text-ink transition hover:border-line hover:bg-panel"
+                                  >
+                                    <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
+                                    {meta ? <span className="shrink-0 text-[11px] text-muted">{meta}</span> : null}
+                                  </button>
+                                )
+                              })}
+                              {relationMatches.length === 0 ? (
+                                <p className="px-2 py-3 text-xs text-muted">Brak pasujących zadań.</p>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <p className="mt-2 text-xs text-muted">
+                              Wpisz tytuł albo fragment opisu, aby znaleźć zadanie.
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleAddRelation()
+                      }}
+                      disabled={relationBusy || !relationTarget}
+                      className={`${secondaryButton} mt-4 w-full px-4 py-2.5`}
+                    >
+                      {relationBusy ? 'Dodaję...' : 'Dodaj relację'}
+                    </button>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-line bg-paper/40 p-4 sm:p-5">
+                  <p className="text-sm font-semibold">Follow-up</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">
+                    Utwórz następne zadanie w Inboxie. Otworzy się od razu i otrzyma relację „następuje po” z
+                    bieżącym zadaniem.
+                  </p>
+                  <label className="mt-4 block">
+                    <span className={labelClass}>Tytuł następnego zadania</span>
+                    <input
+                      value={followUpTitle}
+                      onChange={(event) => setFollowUpTitle(event.target.value)}
+                      placeholder="Następne zadanie..."
+                      className={`${fieldClass} w-full py-2.5`}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleFollowUp()
+                    }}
+                    disabled={followUpBusy || !followUpTitle.trim()}
+                    className={`${secondaryButton} mt-3 w-full px-4 py-2.5`}
+                  >
+                    {followUpBusy ? 'Tworzę...' : 'Utwórz następne'}
+                  </button>
+                </section>
+
+                <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                  <p className="mb-3 text-sm font-semibold">Komentarze</p>
+                  {sortedComments.length > 0 ? (
+                    <ul className="mb-3 space-y-2">
+                      {sortedComments.map((comment) => (
+                        <li key={comment.id} className="rounded-xl border border-line bg-panel px-3.5 py-2.5">
+                          <p className="text-[11px] text-muted">
+                            {comment.author_name || comment.author_kind}, {formatLocalDateTime(comment.created)}
+                          </p>
+                          <p className="mt-1 whitespace-pre-wrap text-sm">{comment.body}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mb-3 text-xs text-muted">Brak komentarzy.</p>
+                  )}
+                  <div className="flex gap-2">
+                    <input
+                      value={commentBody}
+                      onChange={(event) => setCommentBody(event.target.value)}
+                      placeholder="Dodaj komentarz..."
+                      className={`${fieldClass} min-w-0 flex-1 py-2`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleAddComment()
+                      }}
+                      disabled={commentBusy || !commentBody.trim()}
+                      className={secondaryButton}
+                    >
+                      {commentBusy ? 'Dodaję...' : 'Dodaj'}
+                    </button>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-line bg-paper/40 p-4">
+                  <p className="mb-3 text-sm font-semibold">Historia zmian</p>
+                  {sortedEvents.length > 0 ? (
+                    <>
+                      <ol className="space-y-2.5">
+                        {visibleEvents.map((event) => {
+                          const changes = eventChanges(event, sortedTags)
+                          return (
+                            <li key={event.id} className="rounded-xl border border-line bg-panel px-3.5 py-3">
+                              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                                <span className="text-xs font-medium text-ink">{actorHistoryLabel(event)}</span>
+                                <span className="text-[11px] text-muted">{formatLocalDateTime(event.created)}</span>
+                              </div>
+                              <p className="mt-1 text-sm font-medium text-ink">{eventLabel(event)}</p>
+                              {changes.length > 0 ? (
+                                <ul className="mt-1.5 space-y-1">
+                                  {changes.map((change, index) => (
+                                    <li
+                                      key={`${event.id}-${index}`}
+                                      className="text-[13px] leading-relaxed text-ink/85"
+                                    >
+                                      {change.text ? (
+                                        <span>
+                                          <span className="font-medium">{change.label}:</span> {change.text}
+                                        </span>
+                                      ) : (
+                                        <span>
+                                          <span className="font-medium">{change.label}:</span>{' '}
+                                          <span className="text-muted">{change.before}</span>
+                                          <span className="mx-1 text-muted" aria-hidden="true">
+                                            →
+                                          </span>
+                                          <span className="font-medium text-ink">{change.after}</span>
+                                        </span>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
                             </li>
                           )
                         })}
-                      </ul>
-                    ) : (
-                      <p className="mb-4 text-xs text-muted">Brak relacji.</p>
-                    )}
-                    <div className="rounded-2xl border border-line bg-panel p-3.5 sm:p-4">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Ten task</p>
-                      <p className="mt-1 break-words text-sm font-semibold text-ink">{task.title}</p>
-                      <label className="mt-4 block">
-                        <span className={labelClass}>Relacja</span>
-                        <select
-                          value={relationKind}
-                          onChange={(event) => setRelationKind(event.target.value as RelationChoice)}
-                          aria-label="Rodzaj relacji"
-                          className={`${fieldClass} py-2.5`}
+                      </ol>
+                      {sortedEvents.length > 5 ? (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryExpanded((current) => !current)}
+                          className="mt-3 rounded-xl border border-line bg-panel px-3 py-2 text-xs font-medium text-muted transition hover:text-ink"
                         >
-                          {relationChoices.map((option) => (
-                            <option key={option.value} value={option.value}>
-                              {option.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <div className="mt-4">
-                        <span className={labelClass}>Zadanie docelowe</span>
-                        {selectedTarget ? (
-                          <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
-                              Wybrany task docelowy
-                            </p>
-                            <div className="mt-1 flex items-center justify-between gap-3">
-                              <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink">
-                                {selectedTarget.title}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRelationTarget('')
-                                  setRelationQuery('')
-                                }}
-                                className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-accent transition hover:bg-panel"
-                              >
-                                Zmień
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <>
-                            <input
-                              value={relationQuery}
-                              onChange={(event) => setRelationQuery(event.target.value)}
-                              onKeyDown={(event) => {
-                                if (event.key === 'Enter') event.preventDefault()
-                              }}
-                              placeholder="Szukaj zadania..."
-                              aria-label="Szukaj zadania do relacji"
-                              className={`${fieldClass} py-2.5`}
-                            />
-                            {relationSearch ? (
-                              <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-line bg-paper p-1.5">
-                                {relationMatches.map((candidate) => {
-                                  let meta = ''
-                                  if (candidate.status === 'done') meta = 'Zrobione'
-                                  else if (candidate.status === 'in_progress') meta = 'W trakcie'
-                                  else if (candidate.due_at) meta = formatLocalDate(candidate.due_at)
-                                  return (
-                                    <button
-                                      key={candidate.id}
-                                      type="button"
-                                      data-relation-result={candidate.id}
-                                      onClick={() => setRelationTarget(candidate.id)}
-                                      className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-2 text-left text-sm text-ink transition hover:border-line hover:bg-panel"
-                                    >
-                                      <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
-                                      {meta ? <span className="shrink-0 text-[11px] text-muted">{meta}</span> : null}
-                                    </button>
-                                  )
-                                })}
-                                {relationMatches.length === 0 ? (
-                                  <p className="px-2 py-3 text-xs text-muted">Brak pasujących zadań.</p>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <p className="mt-2 text-xs text-muted">
-                                Wpisz tytuł albo fragment opisu, aby znaleźć zadanie.
-                              </p>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleAddRelation}
-                        disabled={relationBusy || !relationTarget}
-                        className={`${secondaryButton} mt-4 w-full px-4 py-2.5`}
-                      >
-                        {relationBusy ? 'Dodaję...' : 'Dodaj relację'}
-                      </button>
-                    </div>
-                  </section>
-
-                  <section className="rounded-2xl border border-line bg-paper/40 p-4 sm:p-5">
-                    <p className="text-sm font-semibold">Follow-up</p>
-                    <p className="mt-1 text-xs leading-relaxed text-muted">
-                      Utwórz następne zadanie w Inboxie. Otworzy się od razu i otrzyma relację „następuje po” z
-                      bieżącym zadaniem.
-                    </p>
-                    <label className="mt-4 block">
-                      <span className={labelClass}>Tytuł następnego zadania</span>
-                      <input
-                        value={followUpTitle}
-                        onChange={(event) => setFollowUpTitle(event.target.value)}
-                        placeholder="Następne zadanie..."
-                        className={`${fieldClass} w-full py-2.5`}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleFollowUp}
-                      disabled={followUpBusy || !followUpTitle.trim()}
-                      className={`${secondaryButton} mt-3 w-full px-4 py-2.5`}
-                    >
-                      {followUpBusy ? 'Tworzę...' : 'Utwórz następne'}
-                    </button>
-                  </section>
-                </div>
-              ) : null}
-
-              {tab === 'activity' ? (
-                <div className="space-y-5">
-                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
-                    <p className="mb-3 text-sm font-semibold">Komentarze</p>
-                    {sortedComments.length > 0 ? (
-                      <ul className="mb-3 space-y-2">
-                        {sortedComments.map((comment) => (
-                          <li key={comment.id} className="rounded-xl border border-line bg-panel px-3.5 py-2.5">
-                            <p className="text-[11px] text-muted">
-                              {comment.author_name || comment.author_kind}, {formatLocalDateTime(comment.created)}
-                            </p>
-                            <p className="mt-1 whitespace-pre-wrap text-sm">{comment.body}</p>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="mb-3 text-xs text-muted">Brak komentarzy.</p>
-                    )}
-                    <div className="flex gap-2">
-                      <input
-                        value={commentBody}
-                        onChange={(event) => setCommentBody(event.target.value)}
-                        placeholder="Dodaj komentarz..."
-                        className={`${fieldClass} min-w-0 flex-1 py-2`}
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddComment}
-                        disabled={commentBusy || !commentBody.trim()}
-                        className={secondaryButton}
-                      >
-                        {commentBusy ? 'Dodaję...' : 'Dodaj'}
-                      </button>
-                    </div>
-                  </section>
-
-                  <section className="rounded-2xl border border-line bg-paper/40 p-4">
-                    <p className="mb-3 text-sm font-semibold">Historia zmian</p>
-                    {sortedEvents.length > 0 ? (
-                      <>
-                        <ol className="space-y-2.5">
-                          {visibleEvents.map((event) => {
-                            const changes = eventChanges(event, sortedTags)
-                            return (
-                              <li key={event.id} className="rounded-xl border border-line bg-panel px-3.5 py-3">
-                                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                  <span className="text-xs font-medium text-ink">{actorHistoryLabel(event)}</span>
-                                  <span className="text-[11px] text-muted">{formatLocalDateTime(event.created)}</span>
-                                </div>
-                                <p className="mt-1 text-sm font-medium text-ink">{eventLabel(event)}</p>
-                                {changes.length > 0 ? (
-                                  <ul className="mt-1.5 space-y-1">
-                                    {changes.map((change, index) => (
-                                      <li
-                                        key={`${event.id}-${index}`}
-                                        className="text-[13px] leading-relaxed text-ink/85"
-                                      >
-                                        {change.text ? (
-                                          <span>
-                                            <span className="font-medium">{change.label}:</span> {change.text}
-                                          </span>
-                                        ) : (
-                                          <span>
-                                            <span className="font-medium">{change.label}:</span>{' '}
-                                            <span className="text-muted">{change.before}</span>
-                                            <span className="mx-1 text-muted" aria-hidden="true">
-                                              →
-                                            </span>
-                                            <span className="font-medium text-ink">{change.after}</span>
-                                          </span>
-                                        )}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                ) : null}
-                              </li>
-                            )
-                          })}
-                        </ol>
-                        {sortedEvents.length > 5 ? (
-                          <button
-                            type="button"
-                            onClick={() => setHistoryExpanded((current) => !current)}
-                            className="mt-3 rounded-xl border border-line bg-panel px-3 py-2 text-xs font-medium text-muted transition hover:text-ink"
-                          >
-                            {historyExpanded ? 'Pokaż mniej' : `Pokaż wcześniejsze (${hiddenHistoryCount})`}
-                          </button>
-                        ) : null}
-                      </>
-                    ) : (
-                      <p className="text-xs text-muted">Brak historii dla tego zadania.</p>
-                    )}
-                  </section>
-                </div>
-              ) : null}
+                          {historyExpanded ? 'Pokaż mniej' : `Pokaż wcześniejsze (${hiddenHistoryCount})`}
+                        </button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="text-xs text-muted">Brak historii dla tego zadania.</p>
+                  )}
+                </section>
+              </div>
             </div>
 
             {error ? (
-              <p className="mx-5 mb-3 rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger sm:mx-6">{error}</p>
+              <p className="mx-4 mb-3 rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger sm:mx-6">
+                {error}
+              </p>
             ) : null}
 
-            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-line bg-paper/70 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6">
+            <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-paper/70 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
               <button
                 type="button"
-                onClick={handleDelete}
+                onClick={() => {
+                  void handleDelete()
+                }}
                 disabled={busy}
                 className="rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2 text-sm font-medium text-danger transition hover:border-danger/40 disabled:opacity-50"
               >
                 Usuń
               </button>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {status === 'done' && resolution ? (
-                  <span className="hidden text-xs text-muted sm:inline">Zapisze jako {resolutionLabels[resolution]}.</span>
+              <button
+                type="button"
+                onClick={() => {
+                  void flushAndClose()
+                }}
+                className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover"
+              >
+                Gotowe
+              </button>
+            </footer>
+          </>
+        )}
+
+        {tagPickerOpen ? (
+          <div
+            data-testid="tag-picker"
+            className="absolute inset-0 z-20 flex flex-col bg-panel"
+            aria-label="Wybór tagów"
+          >
+            <header className="flex shrink-0 items-center justify-between gap-3 px-4 py-3 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setTagPickerOpen(false)}
+                aria-label="Zamknij wybór tagów"
+                className="grid size-10 place-items-center rounded-full border border-line text-muted transition hover:bg-paper hover:text-ink"
+              >
+                <CloseIcon />
+              </button>
+              <h2 className="text-base font-semibold">Tagi</h2>
+              <button
+                type="button"
+                onClick={confirmTagPicker}
+                aria-label="Zatwierdź tagi"
+                className="grid size-10 place-items-center rounded-full bg-accent text-white shadow-sm transition hover:bg-accent-hover"
+              >
+                <CheckIcon />
+              </button>
+            </header>
+            <div className="shrink-0 px-4 pb-3 sm:px-6">
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+                <input
+                  value={tagQuery}
+                  onChange={(event) => setTagQuery(event.target.value)}
+                  placeholder="Szukaj tagu..."
+                  aria-label="Szukaj tagu"
+                  className="w-full rounded-2xl border border-line bg-paper py-2.5 pl-10 pr-3 text-sm text-ink outline-none placeholder:text-muted/70 focus:border-accent"
+                />
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 sm:px-6">
+              <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-paper/40">
+                {filteredTags.map((tag) => {
+                  const selected = tagPickerSelection.includes(tag.id)
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() => togglePickerTag(tag.id)}
+                      aria-pressed={selected}
+                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-ink transition hover:bg-panel"
+                    >
+                      <span
+                        className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition ${
+                          selected ? 'border-accent bg-accent text-white' : 'border-muted/40 text-transparent'
+                        }`}
+                      >
+                        {selected ? <CheckIcon className="size-3.5" /> : null}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{tag.name}</span>
+                      <span className={`size-2.5 shrink-0 rounded-full ${tagTone(tag.name).dot}`} />
+                    </button>
+                  )
+                })}
+                {filteredTags.length === 0 ? (
+                  <p className="px-4 py-6 text-center text-sm text-muted">
+                    {sortedTags.length === 0 ? 'Brak tagów.' : 'Brak pasujących tagów.'}
+                  </p>
                 ) : null}
-                <button type="button" onClick={requestClose} className={secondaryButton}>
-                  Anuluj
-                </button>
+              </div>
+            </div>
+            <div className="shrink-0 border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+              <div className="flex gap-2">
+                <input
+                  value={tagName}
+                  onChange={(event) => setTagName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      void handleAddTag()
+                    }
+                  }}
+                  placeholder="Nowy tag"
+                  aria-label="Nowy tag"
+                  className={`${fieldClass} min-w-0 flex-1 py-2`}
+                />
                 <button
-                  type="submit"
-                  disabled={!canSave}
-                  className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  type="button"
+                  onClick={() => {
+                    void handleAddTag()
+                  }}
+                  disabled={!tagName.trim() || tagBusy}
+                  className={secondaryButton}
                 >
-                  {busy ? 'Zapisywanie...' : 'Zapisz'}
+                  {tagBusy ? 'Dodaję...' : 'Dodaj tag'}
                 </button>
               </div>
-            </footer>
-          </form>
-        )}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   )

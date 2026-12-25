@@ -81,7 +81,7 @@ Every task list, tag-filtered list, search result list and Timeline section SHAL
 - **THEN** the displayed matching tasks reorder immediately without clearing the search
 
 ### Requirement: Tag list and filtering
-The interface SHALL show a tag list with a stable colour marker and a count of non-deleted tasks visible for each tag under the Done visibility window and Pokaż zrobione state, SHALL allow filtering by one tag at a time, and SHALL show task tags on task cards. Selecting a tag SHALL show every non-deleted task carrying that tag that is visible under the same done rule; clearing the tag SHALL return to the unfiltered view.
+The interface SHALL show a tag list with a stable colour marker and a count of non-deleted tasks visible for each tag under the Done visibility window and Pokaż zrobione state, SHALL allow filtering by one tag at a time, and SHALL show a task's tags as coloured pills in its detail view. Selecting a tag SHALL show every non-deleted task carrying that tag that is visible under the same done rule; clearing the tag SHALL return to the unfiltered view.
 
 #### Scenario: Filter by tag
 - **WHEN** the user selects a tag in the sidebar or mobile tag row

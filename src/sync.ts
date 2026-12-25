@@ -183,7 +183,15 @@ const createWithId = async (
   } catch (error) {
     if (!isStatus(error, 400)) throw error
     try {
-      return await pb.collection(collection).getOne(data.id)
+      const existing = await pb.collection(collection).getOne(data.id)
+      if (collection === 'tasks') {
+        const fields: Record<string, unknown> = {}
+        for (const [key, value] of Object.entries(data)) {
+          if (key !== 'id' && key !== 'workspace') fields[key] = value
+        }
+        return await pb.collection('tasks').update(data.id, fields)
+      }
+      return existing
     } catch {
       throw error
     }

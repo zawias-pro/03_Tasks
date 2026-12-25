@@ -19,9 +19,9 @@ Every task SHALL have an id, workspace, title, description, status, resolution, 
 ### Requirement: Status and resolution
 A task status SHALL be one of open, in_progress or done. A done task SHALL carry a resolution of completed, won't_do or duplicate; open and in_progress tasks SHALL carry no resolution. Status and resolution SHALL change only through explicit task edits or explicit notification actions, never through a due date, relation or tag.
 
-#### Scenario: Completion requires resolution
-- **WHEN** a user edits a task to status done without choosing a resolution
-- **THEN** the editor refuses to save and a client API write without resolution is rejected
+#### Scenario: Done defaults to completed and API requires resolution
+- **WHEN** a user changes a task to status done in the editor, or a client API write sends done without resolution
+- **THEN** the editor sets resolution to completed and saves, while the API write without resolution is rejected
 
 #### Scenario: Leaving done clears resolution
 - **WHEN** the user changes a done task back to open or in_progress

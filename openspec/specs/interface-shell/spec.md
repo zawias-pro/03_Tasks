@@ -29,39 +29,37 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 - **THEN** the current view and bottom-bar selection stay unchanged and the closing tap does not activate another tab
 
 ### Requirement: Completed task styling
-A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, and its card background SHALL be visually subdued compared with active tasks. Its status dot and the word Zrobione SHALL remain readable.
+A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, its completion circle SHALL be filled, and its row background SHALL be visually subdued compared with active tasks.
 
 #### Scenario: Done task in a list
 - **WHEN** a task with status done is shown in Wszystkie, Today, Timeline or search results with Pokaż zrobione checked
-- **THEN** its title is struck through and muted and the card does not look like an active task
+- **THEN** its title is struck through and muted and the row does not look like an active task
 
 #### Scenario: Active task stays prominent
 - **WHEN** an open or in-progress task is shown next to a done task
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task cards SHALL show the title and only the metadata that exists for the task: status only when not open, due date when set, priority only when high, and up to three tags with an overflow count. Task cards SHALL NOT preview the description. The capture row SHALL be a single compact line with one primary Dodaj action, and the main content SHALL NOT repeat a product eyebrow above the view heading. On phones task cards and lists SHALL use compact spacing: about 14 px title, 11 px metadata, reduced vertical padding and tighter gaps, while each card keeps at least a 44 px touch height; desktop keeps the roomier sizing.
-
-Metadata SHALL use distinct visual grammar so status, due date, priority and tags are not interchangeable pills: status SHALL be a coloured dot followed by its word with no pill; due date SHALL be a calendar icon followed by text with no background and SHALL say Dziś or Po terminie when applicable; high priority SHALL be a flag icon followed by Ważne; event kind SHALL be a star icon followed by Wydarzenie; tags SHALL be #name in a thin outline with a small coloured dot and dark text.
+Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a completion circle on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru, a small flag icon for high priority and a star with Wydarzenie for events. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. The completion circle SHALL mark a task done with resolution completed on tap and reopen a done task on tap. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
 
 #### Scenario: Open task with no metadata
-- **WHEN** a task is open with no due date and no tags
-- **THEN** its card shows only the title, without a status word or description preview
+- **WHEN** an open task with no due date is shown in a list
+- **THEN** its row shows the completion circle and the title only, without metadata or a description preview
 
-#### Scenario: Task metadata is distinguishable
-- **WHEN** a task is in progress, due today, high priority and has tags
-- **THEN** status renders as a coloured dot and word, due date as a calendar icon with Dziś, priority as a flag with Ważne, and each tag as #name with a coloured dot inside a thin outline
+#### Scenario: Task metadata is compact
+- **WHEN** a task is due today and has high priority
+- **THEN** its row shows Dziś on the right and a flag icon, without tag chips or a status word
 
-#### Scenario: Task with many tags
+#### Scenario: Task with many tags stays minimal
 - **WHEN** a task has five tags
-- **THEN** its card shows three #name tags and a +2 indicator
+- **THEN** its list row shows only the title and due metadata, while all five tags appear in the detail view
 
-#### Scenario: Phone cards are compact
+#### Scenario: Phone rows are compact
 - **WHEN** an Inbox task with no metadata is shown at a phone width
-- **THEN** its card is at least 44 px and at most 52 px high, its title uses 14 px type and the list uses tighter spacing while desktop keeps larger cards
+- **THEN** its row is at least 44 px and at most 52 px high, its title uses 14 px type and the list uses tighter spacing while desktop keeps larger type
 
 ### Requirement: Operation confirmations
-Every successful write operation SHALL show a short confirmation toast: Dodano zadanie after capture, Zapisano zmiany after saving a task, Usunięto zadanie with a Cofnij action after soft delete, Przywrócono zadanie after restore, plus confirmations for adding a tag, relation, comment or follow-up. A failed push action SHALL show an error toast. Toasts SHALL be announced in a live region and SHALL dismiss automatically.
+Every successful write operation SHALL show a short confirmation toast: Dodano zadanie after capture, Usunięto zadanie with a Cofnij action after soft delete, Przywrócono zadanie after restore, plus confirmations for adding a tag, relation, comment or follow-up. Task edits SHALL save automatically without a confirmation toast and show a Zapisano or Zapisuję indicator in the editor header. A failed push action SHALL show an error toast. Toasts SHALL be announced in a live region and SHALL dismiss automatically.
 
 #### Scenario: Capture confirmation
 - **WHEN** the user captures a task
@@ -71,9 +69,9 @@ Every successful write operation SHALL show a short confirmation toast: Dodano z
 - **WHEN** the user confirms Usuń on a task
 - **THEN** a toast shows Usunięto zadanie with Cofnij and activating Cofnij restores the task and shows Przywrócono zadanie
 
-#### Scenario: Save confirmation
-- **WHEN** the user saves an edited task
-- **THEN** the editor closes and a toast shows Zapisano zmiany
+#### Scenario: Auto-save has no toast
+- **WHEN** the user edits a task attribute and closes the editor
+- **THEN** the change is stored without a Zapisano zmiany toast and the editor header shows the save state
 
 ### Requirement: Phone quick capture
 On phones the inline capture row SHALL be hidden and a floating Dodaj zadanie action SHALL open a bottom capture sheet. Saving a non-empty title SHALL always create the task in Inbox, close the sheet, clear any search and tag filter, switch to Inbox, highlight the new task briefly and place it first under the default created-descending sort. Desktop SHALL keep the inline capture row; a successful capture there SHALL also switch to Inbox and highlight the new task.
@@ -98,31 +96,37 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Task editor panel
-Opening a task SHALL open the same editor panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL keep its header with a close button and its footer with save and delete actions visible while the middle content scrolls. The editor SHALL group fields into tabs Zadanie, Harmonogram, Relacje and Aktywność. The Zadanie tab SHALL show title, tags and due date before description, status, priority and Inbox/Today flags. Termin SHALL be a date-only input without time, while reminder remains a datetime input. The tag picker SHALL expand on demand with a search field and tag rows at least 44 px high, and selected tags SHALL appear as removable chips. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder field SHALL offer a visible clear control.
+Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, due date, kind, Today and Inbox toggles, harmonogram fields, relations, follow-up, comments and history. Attributes SHALL be displayed as read rows first, and an edit control for an attribute SHALL appear only after the user taps that row; tapping the title or description SHALL switch it to an input or textarea. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń and Gotowe visible while the content scrolls. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Termin SHALL be a date-only input without a time, while reminder remains a datetime input. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
 
-#### Scenario: Close button stays visible while scrolling
-- **WHEN** the user opens a long task and scrolls the editor content
-- **THEN** the header with the close button and the footer with Zapisz and Usuń remain visible
+The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected tags SHALL show as coloured pills in the detail view.
 
-#### Scenario: First tab focuses on organization
+#### Scenario: One detail screen shows key fields
 - **WHEN** the user opens a task from Inbox or from another list
-- **THEN** the same editor opens with title, tags and due date above description, status, priority and Inbox/Today flags
+- **THEN** the same detail view shows tag pills, title, description and all attribute rows without switching tabs
 
-#### Scenario: Tag picker is spacious
-- **WHEN** the user opens Wybierz tagi
-- **THEN** a search field and tag rows at least 44 px high appear, selecting a tag adds a removable chip, and the search filters tags by name
+#### Scenario: Edit control appears on demand
+- **WHEN** the user taps the Priorytet row
+- **THEN** only that row expands to show the priority select, choosing Wysoki updates the row and saves automatically
 
-#### Scenario: Sections are separated
-- **WHEN** the user opens the Harmonogram tab
-- **THEN** only dostępność, reminder, repeat and cadence fields are shown, while title, tags, due date, description, status, priority, Inbox/Today, relations and activity stay on their own tabs
+#### Scenario: Closing flushes pending edits
+- **WHEN** the user edits the title and immediately closes the editor
+- **THEN** the pending title save is flushed before the editor closes and the change is stored without a prompt
+
+#### Scenario: Tag picker follows TickTick
+- **WHEN** the user taps the add-tag control
+- **THEN** the tag sheet shows X, Tagi, a circular confirm button, a search field, tag rows with circular indicators at least 44 px high and a new-tag field; selecting tags and confirming shows them as coloured pills
+
+#### Scenario: Tag picker close discards selection
+- **WHEN** the user toggles a tag in the tag sheet and taps the close X
+- **THEN** the task's tags remain unchanged
 
 #### Scenario: Date controls fit the phone sheet
-- **WHEN** the user opens a task with a due date on a narrow phone
-- **THEN** the date and time inputs stay inside the editor width without horizontal overflow
+- **WHEN** the user opens the Termin row on a narrow phone
+- **THEN** the date input stays inside the editor width without horizontal overflow
 
 #### Scenario: Clear a due date
-- **WHEN** a task has a due date and the user chooses Wyczyść termin and saves
-- **THEN** due_at is empty and the task leaves Timeline
+- **WHEN** a task has a due date and the user taps Wyczyść termin
+- **THEN** due_at is cleared locally and saved automatically and the task leaves Timeline
 
 ### Requirement: Reciprocal relation builder
 In the Relacje tab the relation builder SHALL show the current task under Ten task, a Relacja select with the five choices relates to, blocked by, blocks, follows and is followed by, and a Zadanie docelowe search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL show it as Wybrany task docelowy, and adding SHALL create the reciprocal relation and clear the picker. Each existing relation SHALL use reciprocal wording from the current task's side, be activatable to open its linked task in the same editor, and keep deletion as a separate control.
@@ -143,20 +147,24 @@ In the Relacje tab the relation builder SHALL show the current task under Ten ta
 - **WHEN** the user activates an existing relation row
 - **THEN** the editor switches to the linked task, showing its title, and the reciprocal relation is visible under Relacje
 
-### Requirement: Unsaved edit confirmation
-The task editor SHALL compare the current form values with the saved task and mark unsaved changes. Attempting to close the editor with the close button or Anuluj, or to switch to a linked task, while changes are unsaved SHALL ask for confirmation. Cancelling the confirmation SHALL keep the editor open with the edits intact; confirming SHALL close or switch and discard them. Saving or deleting SHALL proceed without the discard prompt, and unloading the page with unsaved changes SHALL trigger the browser warning.
+### Requirement: Auto-save task details
+The task editor SHALL auto-save every edit to the local store without a Save button or unsaved-changes prompt. Discrete controls such as status, priority, tags, dates and toggles SHALL save immediately; title and description text SHALL save after a short debounce and on blur. The header SHALL show Zapisuję while saving and Zapisano after success, and a failed save SHALL show an error and keep the edit available for retry. Closing the editor or switching to a linked task SHALL flush any pending debounced edit before navigating. A blank trimmed title SHALL not be saved and SHALL show a validation message.
 
-#### Scenario: Close button asks before discarding
-- **WHEN** the user edits a task title and clicks the editor close button or Anuluj
-- **THEN** a confirmation about unsaved changes appears, cancelling keeps the editor and edited title, and confirming closes the editor
+#### Scenario: Status change saves immediately
+- **WHEN** the user changes Status to Zrobione
+- **THEN** resolution defaults to completed, the task is saved locally without pressing a Save button, and the header returns to Zapisano
 
-#### Scenario: Linked task switch asks before discarding
-- **WHEN** the user has unsaved edits and activates a linked relation row
-- **THEN** a confirmation appears and cancelling keeps the current task editor open with the edits
+#### Scenario: Title saves on blur
+- **WHEN** the user edits the title and leaves the field
+- **THEN** the new title is saved locally and survives closing and reopening the task
 
-#### Scenario: Save does not ask
-- **WHEN** the user edits a task and clicks Zapisz
-- **THEN** the changes are saved and the editor closes without an unsaved-changes confirmation
+#### Scenario: Close does not ask and keeps edits
+- **WHEN** the user edits the title and taps the close button or Gotowe
+- **THEN** no discarded-changes confirmation appears, the pending edit is flushed and reopening the task shows the saved title
+
+#### Scenario: Blank title is rejected
+- **WHEN** the user clears the title and leaves it empty
+- **THEN** the empty title is not saved and the editor shows a validation message
 
 ### Requirement: Deliberate deletion wording
 The destructive action in the editor SHALL be labelled Usuń and SHALL ask for confirmation before setting deleted_at. A deleted task SHALL show Przywróć and Anuluj, and the interface SHALL NOT label soft delete as Ukryj.

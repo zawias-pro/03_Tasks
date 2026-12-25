@@ -7,14 +7,14 @@ import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
 import { isDoneExpired } from './lib/visibility.ts'
 import { prepareWorkspace } from './lib/workspace.ts'
-import type { LocalTag, LocalTask } from './model.ts'
+import type { LocalTask } from './model.ts'
 import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
 import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
-import { statusDot, statusLabel, tagTone } from './ui.ts'
+import { tagTone } from './ui.ts'
 
 type View = 'inbox' | 'today' | 'available' | 'timeline' | 'all' | 'deleted'
 type SortField = 'title' | 'created' | 'updated'
@@ -227,10 +227,15 @@ const dueStateClasses: Record<DueState, string> = {
   none: 'text-muted',
 }
 
-const dueDateLabel = (dueDate: string, state: DueState) => {
-  if (state === 'overdue') return `Po terminie: ${dueDate}`
-  if (state === 'today') return 'Dziś'
-  return dueDate
+const shortDueLabel = (dateKey: string, todayKey: string) => {
+  if (dateKey === todayKey) return 'Dziś'
+  const date = new Date(`${dateKey}T00:00:00`)
+  const sameYear = dateKey.slice(0, 4) === todayKey.slice(0, 4)
+  return new Intl.DateTimeFormat('pl-PL', {
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(date)
 }
 
 const App = () => {
@@ -676,83 +681,82 @@ const App = () => {
     navUnlockTimer.current = window.setTimeout(() => setNavLocked(false), 400)
   }
 
+  const handleToggleDone = async (task: LocalTask) => {
+    try {
+      if (task.status === 'done') {
+        await updateTask(task.id, { status: 'open', resolution: '' })
+      } else {
+        await updateTask(task.id, { status: 'done', resolution: 'completed' })
+      }
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+    }
+  }
+
   const renderTaskCard = (task: LocalTask) => {
-    const taskTags = (task.tags ?? [])
-      .map((tagId) => tagById.get(tagId))
-      .filter((tag): tag is LocalTag => Boolean(tag))
     const dueDate = task.due_at ? localDateKey(task.due_at) : ''
     const dueState = dueStateFor(dueDate, task.status, today)
-    const hasMeta =
-      Boolean(dueDate) ||
-      taskTags.length > 0 ||
-      task.status !== 'open' ||
-      task.priority === 'high' ||
-      (task.kind ?? 'task') === 'event'
     const highlighted = task.id === highlightId
-    let cardSurface = 'border-line bg-panel'
-    if (task.status === 'done') cardSurface = 'border-line bg-paper/50'
-    if (highlighted) cardSurface = 'border-accent/60 bg-accent-soft/60 ring-1 ring-accent/25'
+    const done = task.status === 'done'
+    let rowSurface = ''
+    if (done) rowSurface = 'bg-paper/50'
+    if (highlighted) rowSurface = 'bg-accent-soft/60 ring-1 ring-inset ring-accent/25'
+    let circleClass = 'border-muted/40 text-transparent'
+    if (done) circleClass = 'border-ok bg-ok text-white'
+    else if (task.status === 'in_progress') circleClass = 'border-accent text-accent'
+    let statusMark: ReactNode = null
+    if (done) statusMark = <Icon name="check" className="size-3" />
+    else if (task.status === 'in_progress') statusMark = <span className="size-2 rounded-full bg-accent" />
     return (
-      <li key={task.id}>
+      <li
+        key={task.id}
+        data-highlighted={highlighted ? 'true' : undefined}
+        className={`flex items-stretch transition ${rowSurface}`}
+      >
+        {view !== 'deleted' ? (
+          <button
+            type="button"
+            onClick={() => {
+              void handleToggleDone(task)
+            }}
+            aria-label={done ? `Oznacz jako otwarte: ${task.title}` : `Oznacz jako zrobione: ${task.title}`}
+            title={done ? 'Oznacz jako otwarte' : 'Oznacz jako zrobione'}
+            className="grid min-h-12 w-12 shrink-0 place-items-center"
+          >
+            <span className={`grid size-5 place-items-center rounded-full border-2 transition ${circleClass}`}>
+              {statusMark}
+            </span>
+          </button>
+        ) : null}
         <button
           type="button"
           data-status={task.status}
           data-highlighted={highlighted ? 'true' : undefined}
           onClick={() => setSelectedId(task.id)}
-          className={`group flex min-h-11 w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left shadow-[0_1px_2px_rgba(28,25,23,0.03)] transition hover:border-accent/40 hover:shadow-sm md:min-h-0 md:gap-3 md:rounded-2xl md:px-4 md:py-3.5 ${cardSurface}`}
+          className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left transition hover:text-accent md:px-3"
         >
-          <span className="min-w-0 flex-1">
-            <span
-              className={`block min-w-0 break-words text-sm font-medium leading-snug transition group-hover:text-accent md:text-[15px] ${
-                task.status === 'done' ? 'text-muted line-through decoration-muted/70' : 'text-ink'
-              }`}
-            >
-              {task.title}
-            </span>
-            {hasMeta ? (
-              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 md:mt-1.5 md:gap-x-3 md:gap-y-1.5">
-                {(task.kind ?? 'task') === 'event' ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warn md:text-[12px]">
-                    <Icon name="event" className="size-3.5" />
-                    Wydarzenie
-                  </span>
-                ) : null}
-                {task.status !== 'open' ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-ink/80 md:gap-1.5 md:text-[12px]">
-                    <span className={`size-2 rounded-full ${statusDot(task.status)}`} />
-                    {statusLabel(task.status)}
-                  </span>
-                ) : null}
-                {dueDate ? (
-                  <span
-                    title={dueDate}
-                    className={`inline-flex items-center gap-1 text-[11px] md:text-[12px] ${dueStateClasses[dueState]}`}
-                  >
-                    <Icon name="terms" className="size-3.5" />
-                    {dueDateLabel(dueDate, dueState)}
-                  </span>
-                ) : null}
-                {task.priority === 'high' ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent md:text-[12px]">
-                    <Icon name="flag" className="size-3.5" />
-                    Ważne
-                  </span>
-                ) : null}
-                {taskTags.slice(0, 3).map((tag) => {
-                  const tone = tagTone(tag.name)
-                  return (
-                    <span
-                      key={tag.id}
-                      className="inline-flex items-center gap-1 rounded-md border border-line px-1.5 py-0.5 text-[11px] font-medium text-ink/80 md:text-[12px]"
-                    >
-                      <span className={`size-1.5 rounded-full ${tone.dot}`} />
-                      #{tag.name}
-                    </span>
-                  )
-                })}
-                {taskTags.length > 3 ? (
-                  <span className="text-[11px] text-muted md:text-[12px]">+{taskTags.length - 3}</span>
-                ) : null}
+          <span
+            className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${
+              done ? 'text-muted line-through decoration-muted/70' : 'text-ink'
+            }`}
+          >
+            {task.title}
+          </span>
+          <span className="flex shrink-0 items-center gap-2 text-xs">
+            {(task.kind ?? 'task') === 'event' ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warn">
+                <Icon name="event" className="size-3.5" />
+                Wydarzenie
+              </span>
+            ) : null}
+            {task.priority === 'high' ? (
+              <span aria-label="Ważny priorytet" title="Ważny priorytet" className="text-accent">
+                <Icon name="flag" className="size-3.5" />
+              </span>
+            ) : null}
+            {dueDate ? (
+              <span data-due={dueDate} title={dueDate} className={`text-xs ${dueStateClasses[dueState]}`}>
+                {shortDueLabel(dueDate, today)}
               </span>
             ) : null}
           </span>
@@ -1096,7 +1100,9 @@ const App = () => {
                     </h2>
                     <span className="text-[11px] tabular-nums text-muted">{group.tasks.length}</span>
                   </div>
-                  <ul className="space-y-1.5 md:space-y-2">{group.tasks.map(renderTaskCard)}</ul>
+                  <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+                    {group.tasks.map(renderTaskCard)}
+                  </ul>
                 </section>
               ))}
             </div>
@@ -1109,10 +1115,10 @@ const App = () => {
           ) : null}
 
           {!showTimeline ? (
-            <ul className="mt-3 space-y-1.5 md:mt-4 md:space-y-2">
+            <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel md:mt-4">
               {orderedTasks.map(renderTaskCard)}
               {orderedTasks.length === 0 ? (
-                <li className="rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-8 text-center text-sm text-muted md:py-10">
+                <li className="px-4 py-8 text-center text-sm text-muted md:py-10">
                   {view === 'deleted' ? 'Brak usuniętych zadań.' : 'Brak zadań w tym widoku.'}
                 </li>
               ) : null}
@@ -1404,7 +1410,6 @@ const App = () => {
           onClose={closeEditor}
           onSave={async (id, changes) => {
             await updateTask(id, changes)
-            notify('Zapisano zmiany')
           }}
           onDelete={async (id) => {
             await softDeleteTask(id)
