@@ -55,7 +55,7 @@ POCKETBASE_BIN=/path/to/pocketbase npm run test:e2e
 
 - `npm test`: cadence schedule calculations for all recurrence kinds, PocketBase schema, audit, soft delete, reciprocal relation canonicalization, cadence creation with Od/Deadline/reminder shifts, manual follow-up interaction and idempotency, reminder normalization, push subscription isolation, bot token/session/whoami, actor attribution and read-only bot rejection.
 - `npm run specs:check`: validates `openspec/specs/` headings, `SHALL` requirements, `WHEN`/`THEN` scenarios and banned copy.
-- `npm run test:e2e`: Cypress against real PocketBase + Vite: capture/edit/auto-save/tags/comments/follow-up/history/delete/restore, offline capture then sync, recurring task preview/confirmation/audit/next schedule, reciprocal relations and sorting. The runner starts PocketBase and Vite on random ports, creates the owner user, and uses headless Chrome (with Xvfb on Linux).
+- `npm run test:e2e`: Cypress against real PocketBase + Vite: capture/edit/auto-save/tags/comments/follow-up/history/delete/restore, offline capture then sync, recurring task preview/confirmation/audit/next schedule, reciprocal relations and sorting. The runner starts PocketBase and Vite on random ports in `Europe/Warsaw`, creates the owner user, and uses headless Chrome (with Xvfb on Linux).
 
 ## Deployment
 

@@ -95,7 +95,7 @@ try {
     [join(root, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(vitePort)],
     {
       cwd: root,
-      env: { ...process.env, VITE_POCKETBASE_URL: pbUrl, BROWSER: 'none' },
+      env: { ...process.env, TZ: 'Europe/Warsaw', VITE_POCKETBASE_URL: pbUrl, BROWSER: 'none' },
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   )
@@ -126,7 +126,7 @@ try {
     ],
     {
       cwd: root,
-      env: { ...process.env, ...(display ? { DISPLAY: display } : {}) },
+      env: { ...process.env, TZ: 'Europe/Warsaw', ...(display ? { DISPLAY: display } : {}) },
       stdio: 'inherit',
     },
   )
