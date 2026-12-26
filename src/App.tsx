@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LoginForm } from './auth/LoginForm.tsx'
 import { db } from './db.ts'
-import { localDateKey } from './lib/dates.ts'
+import { formatLocalDate, formatLocalDateTime, localDateKey } from './lib/dates.ts'
 import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
 import { isDoneExpired } from './lib/visibility.ts'
@@ -11,6 +11,7 @@ import type { LocalEvent, LocalTask } from './model.ts'
 import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
+import { cadenceInputFromTask, formatCadenceSchedule, nextCadenceSchedule } from './tasks/cadence.ts'
 import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
@@ -284,6 +285,8 @@ const App = () => {
   const toastCounter = useRef(0)
   const navUnlockTimer = useRef<number | null>(null)
   const highlightTimer = useRef<number | null>(null)
+  const cadenceSeededWorkspace = useRef('')
+  const cadenceAnnouncedEvents = useRef<Set<string>>(new Set())
   const today = localDateKey(new Date(clock))
 
   const tasks = useLiveQuery(async () => {
@@ -304,10 +307,11 @@ const App = () => {
     if (!workspaceId) return []
     return db.comments.where('workspace').equals(workspaceId).toArray()
   }, [workspaceId]) ?? []
-  const events = useLiveQuery(async () => {
+  const eventRows = useLiveQuery(async () => {
     if (!workspaceId) return []
     return db.events.where('workspace').equals(workspaceId).toArray()
-  }, [workspaceId]) ?? []
+  }, [workspaceId])
+  const events = eventRows ?? []
   const selected = tasks.find((task) => task.id === selectedId) ?? null
 
   useEffect(() => {
@@ -446,6 +450,53 @@ const App = () => {
     })
   }
 
+  useEffect(() => {
+    if (!workspaceId || eventRows === undefined) return
+    const cadenceEvents = eventRows.filter((event) => event.action === 'cadence.created' && event.entity === 'tasks')
+    if (cadenceSeededWorkspace.current !== workspaceId) {
+      cadenceSeededWorkspace.current = workspaceId
+      cadenceAnnouncedEvents.current = new Set(cadenceEvents.map((event) => event.id))
+      return
+    }
+    for (const event of cadenceEvents) {
+      if (cadenceAnnouncedEvents.current.has(event.id)) continue
+      cadenceAnnouncedEvents.current.add(event.id)
+      let data: {
+        next_task_id?: string
+        title?: string
+        available_from?: string
+        due_at?: string
+        reminder_at?: string
+        reminder_repeat_minutes?: number
+      }
+      try {
+        data = JSON.parse(event.after_json) as typeof data
+      } catch {
+        continue
+      }
+      const repeat = Number(data.reminder_repeat_minutes) > 0 ? Number(data.reminder_repeat_minutes) : 0
+      const reminder = data.reminder_at
+        ? `Przypomnienie: ${formatLocalDateTime(data.reminder_at)}${repeat > 0 ? ` (co ${repeat} min)` : ''}`
+        : 'Przypomnienie: brak'
+      const message = [
+        `Następne zadanie: ${data.title ?? ''}`.trim(),
+        `Od: ${data.available_from ? formatLocalDate(data.available_from) : 'brak'}`,
+        `Deadline: ${data.due_at ? formatLocalDate(data.due_at) : 'brak'}`,
+        reminder,
+      ].join(', ')
+      const nextId = data.next_task_id ?? ''
+      notify(
+        message,
+        nextId
+          ? {
+              actionLabel: 'Otwórz',
+              onAction: () => setSelectedId(nextId),
+            }
+          : {},
+      )
+    }
+  }, [workspaceId, eventRows])
+
   const handleAuthenticated = (uid: string) => {
     setUserId(uid)
     setError('')
@@ -477,6 +528,8 @@ const App = () => {
     setSyncMessage('')
     setPushReady(false)
     setToast(null)
+    cadenceSeededWorkspace.current = ''
+    cadenceAnnouncedEvents.current = new Set()
   }
 
   const handleEnablePush = async () => {
@@ -699,6 +752,15 @@ const App = () => {
       if (task.status === 'done') {
         await updateTask(task.id, { status: 'open', resolution: '' })
       } else {
+        if ((task.recurrence_kind ?? 'none') !== 'none') {
+          const preview = nextCadenceSchedule(cadenceInputFromTask(task), today)
+          const message = [
+            `Następne zadanie: ${task.title}`,
+            formatCadenceSchedule(preview),
+            'Kontynuować?',
+          ].join('\n')
+          if (!window.confirm(message)) return
+        }
         await updateTask(task.id, { status: 'done', resolution: 'completed' })
       }
     } catch (caught) {

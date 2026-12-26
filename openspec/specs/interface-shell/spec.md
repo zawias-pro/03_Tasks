@@ -96,7 +96,7 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Task editor panel
-Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, due date, kind, Today and Inbox toggles, harmonogram fields, relations, follow-up, comments and history. Attributes SHALL be displayed as read rows first, and an edit control for an attribute SHALL appear only after the user taps that row; tapping the title or description SHALL switch it to an input or textarea. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń and Gotowe visible while the content scrolls. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Termin SHALL be a date-only input without a time, while reminder remains a datetime input. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
+Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, kind, Today and W Inboxie controls, a Terminy i przypomnienia section with Od, Deadline, Przypomnienie and Powtarzaj co (min) rows, a Kadencja section, relations, follow-up, comments and history. Attributes SHALL be displayed as read rows first, and an edit control for an attribute SHALL appear only after the user taps that row; tapping the title or description SHALL switch it to an input or textarea. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń and Gotowe visible while the content scrolls. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Od and Deadline SHALL be date-only inputs without time, while Przypomnienie remains a datetime input. Setting a reminder SHALL default Powtarzaj co (min) to 30, and clearing the reminder SHALL clear both its repeat and stored send state. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
 
 The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox flag is true, so checking it keeps the task in Inbox and unchecking moves it out. The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected tags SHALL show as coloured pills in the detail view.
 
@@ -121,18 +121,22 @@ The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox fl
 - **THEN** the task's tags remain unchanged
 
 #### Scenario: Date controls fit the phone sheet
-- **WHEN** the user opens the Termin row on a narrow phone
+- **WHEN** the user opens the Deadline row on a narrow phone
 - **THEN** the date input stays inside the editor width without horizontal overflow
 
 #### Scenario: Clear a due date
-- **WHEN** a task has a due date and the user taps Wyczyść termin
+- **WHEN** a task has a due date and the user taps Wyczyść deadline
 - **THEN** due_at is cleared locally and saved automatically and the task leaves Timeline
 
+#### Scenario: Schedule labels are explicit
+- **WHEN** the user opens a task with a start date, deadline and reminder
+- **THEN** Terminy i przypomnienia shows Od, Deadline, Przypomnienie and Powtarzaj co (min) as separate rows, and Kadencja is its own section
+
 ### Requirement: Reciprocal relation builder
-In the Relacje tab the relation builder SHALL show the current task under Ten task, a Relacja select with the five choices relates to, blocked by, blocks, follows and is followed by, and a Zadanie docelowe search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL show it as Wybrany task docelowy, and adding SHALL create the reciprocal relation and clear the picker. Each existing relation SHALL use reciprocal wording from the current task's side, be activatable to open its linked task in the same editor, and keep deletion as a separate control.
+In the relations section the relation builder SHALL show the current task under Ten task, a Relacja select with the five choices relates to, blocked by, blocks, follows and is followed by, and a Zadanie docelowe search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL show it as Wybrany task docelowy, and adding SHALL create the reciprocal relation and clear the picker. Each existing relation SHALL use reciprocal wording from the current task's side, be activatable to open its linked task in the same editor, and keep deletion as a separate control.
 
 #### Scenario: Five relation choices are visible
-- **WHEN** the user opens the Relacje tab
+- **WHEN** the user opens the relations section
 - **THEN** the builder shows Ten task, the five relation choices and the target search field
 
 #### Scenario: Search and add a reciprocal relation

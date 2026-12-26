@@ -21,6 +21,13 @@ const formatLocalDateTime = (value: string): string => {
   return `${localDateKey(date)} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`
 }
 
+const toLocalDateTimeInput = (value: string): string => {
+  if (!value) return ''
+  const date = parseDate(value)
+  if (!date) return ''
+  return `${localDateKey(date)}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+}
+
 const todayLocalKey = () => localDateKey(new Date())
 
-export { formatLocalDate, formatLocalDateTime, localDateKey, todayLocalKey }
+export { formatLocalDate, formatLocalDateTime, localDateKey, toLocalDateTimeInput, todayLocalKey }

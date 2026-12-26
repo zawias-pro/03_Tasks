@@ -6,7 +6,7 @@ Keep an immutable, attributable history of every task change and keep user discu
 ## Requirements
 
 ### Requirement: Append-only audit events
-The server SHALL append an event for every audited mutation: task create and update, soft delete and restore, tag create, relation create and delete, and comment create. An event SHALL record id, workspace, actor kind, actor id, actor name, source, action, entity, entity id, before state, after state and created timestamp. Events SHALL be immutable; update and delete of event records SHALL be refused by API rules.
+The server SHALL append an event for every audited mutation: task create and update, soft delete and restore, tag create, relation create and delete, comment create, and cadence task creation. An event SHALL record id, workspace, actor kind, actor id, actor name, source, action, entity, entity id, before state, after state and created timestamp. Cadence-generated task, relation and cadence.created events SHALL identify the system actor. Events SHALL be immutable; update and delete of event records SHALL be refused by API rules.
 
 #### Scenario: Task update records before and after
 - **WHEN** a user changes a task's title from A to B
@@ -15,6 +15,10 @@ The server SHALL append an event for every audited mutation: task create and upd
 #### Scenario: Soft delete and restore are audited
 - **WHEN** a user deletes a task and later restores it
 - **THEN** separate delete and restore events are recorded with their actors and timestamps
+
+#### Scenario: Cadence creation is audited on the source task
+- **WHEN** completing a recurring task creates the next task
+- **THEN** a system-attributed cadence.created event on the source task records the next task id, title, Od, Deadline, reminder and repeat, alongside the system task-create and relation-create events
 
 #### Scenario: Event cannot be edited
 - **WHEN** an API client tries to update or delete an event record
@@ -43,7 +47,7 @@ Comments SHALL be stored in the comments collection with task, workspace, body, 
 - **THEN** the entries show what happened, who did it and when, and there is no control to edit or delete an event
 
 ### Requirement: Readable change history
-The task editor SHALL render each audited event as a card whose top line names the actor and timestamp, followed by the action in Polish. For a task update, the card SHALL compare before_json and after_json, list only changed fields using human labels, including Typ for task and event kind, show the old value muted and the new value emphasized, describe tag changes as dodano or usunięto with #names, truncate long description previews, and never show raw JSON. History SHALL include relation create and delete events for both tasks that are endpoints of the relation, showing the reciprocal relation wording with the other task title, and comment create events. The history section SHALL show the five newest events by default and offer a Pokaż wcześniejsze button with the remaining count.
+The task editor SHALL render each audited event as a card whose top line names the actor and timestamp, followed by the action in Polish. For a task update, the card SHALL compare before_json and after_json, list only changed fields using human labels, including Typ for task and event kind, show the old value muted and the new value emphasized, describe tag changes as dodano or usunięto with #names, truncate long description previews, and never show raw JSON. History SHALL include relation create and delete events for both tasks that are endpoints of the relation, showing the reciprocal relation wording with the other task title, and comment create events. History SHALL show cadence.created as Utworzono następne zadanie (kadencja) with Następne zadanie, Od, Deadline and Przypomnienie including its repeat. The history section SHALL show the five newest events by default and offer a Pokaż wcześniejsze button with the remaining count.
 
 #### Scenario: Edited task history lists changed fields
 - **WHEN** a user saves an update that changes the title, status and assigns a tag
@@ -56,6 +60,10 @@ The task editor SHALL render each audited event as a card whose top line names t
 #### Scenario: Relation removal appears in history
 - **WHEN** a user removes a relation between two tasks
 - **THEN** both tasks' history shows Usunięto relację with the removed relation wording and the other task title
+
+#### Scenario: Cadence result appears in history
+- **WHEN** a recurring task is completed and the cadence event arrives
+- **THEN** its history shows Utworzono następne zadanie (kadencja) with the generated title, Od, Deadline, reminder and repeat
 
 #### Scenario: Long history is progressive
 - **WHEN** a task has more than five audit events

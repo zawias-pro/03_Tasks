@@ -57,6 +57,14 @@ const updateTask = async (id: string, changes: Partial<LocalTask>) => {
       if (changes.status === 'done' && current.status !== 'done') nextChanges.completed_at = stamp
       else if (changes.status !== 'done') nextChanges.completed_at = ''
     }
+    if (changes.reminder_at !== undefined) {
+      if (changes.reminder_at !== current.reminder_at) {
+        nextChanges.reminder_last_sent_at = ''
+        nextChanges.reminder_snoozed_until = ''
+      }
+      if (!changes.reminder_at) nextChanges.reminder_repeat_minutes = 0
+      else if (!(Number(changes.reminder_repeat_minutes) > 0)) nextChanges.reminder_repeat_minutes = 30
+    }
     updated = { ...current, ...nextChanges, updated: stamp }
     await db.tasks.put(updated)
     await enqueue('tasks', 'update', updated.id, updated)

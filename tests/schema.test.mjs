@@ -11,6 +11,46 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+const warsawParts = (value) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Warsaw',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(value))
+  const values = {}
+  for (const part of parts) values[part.type] = part.value
+  return values
+}
+const warsawDateKey = (value) => {
+  const p = warsawParts(value)
+  return `${p.year}-${p.month}-${p.day}`
+}
+const warsawDateTimeKey = (value) => {
+  const p = warsawParts(value)
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`
+}
+const addDaysKey = (key, days) => {
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day) + days * 86400000).toISOString().slice(0, 10)
+}
+const warsawLocalToIso = (dateKey, time) => {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  const [hour, minute] = time.split(':').map(Number)
+  const target = Date.UTC(year, month - 1, day, hour, minute, 0)
+  let guess = target
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const p = warsawParts(guess)
+    const localAsUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), 0)
+    guess += target - localAsUtc
+  }
+  return new Date(guess).toISOString()
+}
+
 test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'tasks-pb-'))
   const port = 19200 + Math.floor(Math.random() * 1000)
@@ -335,21 +375,49 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
       assert.equal(relations.status, 200)
       assert.equal(relations.body.items.length, 1)
       assert.equal(relations.body.items[0].from_task, next.id)
+      const cadenceEvents = await api(
+        `/api/collections/events/records?perPage=50&filter=${encodeURIComponent(`action = "cadence.created" && entity = "tasks" && entity_id = "${created.body.id}"`)}`,
+        {},
+        token,
+      )
+      assert.equal(cadenceEvents.status, 200)
+      assert.equal(cadenceEvents.body.items.length, 1)
+      assert.equal(cadenceEvents.body.items[0].actor_kind, 'system')
+      const cadencePayload = JSON.parse(cadenceEvents.body.items[0].after_json)
+      assert.equal(cadencePayload.next_task_id, next.id)
+      assert.equal(cadencePayload.title, next.title)
+      assert.equal(cadencePayload.available_from, next.available_from)
+      assert.equal(cadencePayload.due_at, next.due_at)
+      assert.equal(cadencePayload.reminder_at, next.reminder_at)
       return next
     }
 
+    const todayKey = warsawDateKey(new Date())
     const afterCompletion = await createCadence('Wyczyść zmywarkę', {
       recurrence_kind: 'after_completion',
       recurrence_interval: 7,
     })
     assert.equal(afterCompletion.inbox, false)
     assert.equal(afterCompletion.status, 'open')
-    assert.match(afterCompletion.available_from, /^\d{4}-\d{2}-\d{2}/)
-    assert.equal(String(afterCompletion.available_from).slice(0, 10), (() => {
-      const date = new Date()
-      date.setUTCDate(date.getUTCDate() + 7)
-      return date.toISOString().slice(0, 10)
-    })())
+    assert.equal(warsawDateKey(afterCompletion.available_from), addDaysKey(todayKey, 7))
+    assert.equal(afterCompletion.due_at, '')
+
+    const fullStartKey = addDaysKey(todayKey, -2)
+    const fullDeadlineKey = addDaysKey(fullStartKey, 4)
+    const fullReminderDateKey = addDaysKey(fullStartKey, 3)
+    const fullSchedule = await createCadence('Pełny harmonogram', {
+      recurrence_kind: 'after_completion',
+      recurrence_interval: 7,
+      available_from: warsawLocalToIso(fullStartKey, '00:00'),
+      due_at: warsawLocalToIso(fullDeadlineKey, '00:00'),
+      reminder_at: warsawLocalToIso(fullReminderDateKey, '09:00'),
+      reminder_repeat_minutes: 30,
+    })
+    const nextStartKey = addDaysKey(todayKey, 7)
+    assert.equal(warsawDateKey(fullSchedule.available_from), nextStartKey)
+    assert.equal(warsawDateKey(fullSchedule.due_at), addDaysKey(nextStartKey, 4))
+    assert.equal(warsawDateTimeKey(fullSchedule.reminder_at), `${addDaysKey(nextStartKey, 3)} 09:00`)
+    assert.equal(fullSchedule.reminder_repeat_minutes, 30)
 
     const weekday = await createCadence('Leki poranne', {
       recurrence_kind: 'weekdays',
@@ -357,8 +425,29 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
       reminder_at: '2026-12-23 09:00:00.000Z',
       reminder_repeat_minutes: 15,
     })
-    assert.match(String(weekday.reminder_at), /09:00:00\.000Z$/)
+    assert.equal(warsawDateTimeKey(weekday.reminder_at).slice(11), '10:00')
     assert.equal(weekday.reminder_repeat_minutes, 15)
+
+    const offsetAtNoon = (key) => {
+      const noonIso = warsawLocalToIso(key, '12:00')
+      const p = warsawParts(noonIso)
+      const localAsUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute))
+      return Math.round((localAsUtc - new Date(noonIso).getTime()) / 3600000)
+    }
+    const todayOffset = offsetAtNoon(todayKey)
+    let dstTargetKey = addDaysKey(todayKey, 1)
+    while (offsetAtNoon(dstTargetKey) === todayOffset) dstTargetKey = addDaysKey(dstTargetKey, 1)
+    const dstInterval = Math.round(
+      (Date.parse(`${dstTargetKey}T00:00:00.000Z`) - Date.parse(`${todayKey}T00:00:00.000Z`)) / 86400000,
+    )
+    const dstReminder = await createCadence('Przypomnienie przez zmianę czasu', {
+      recurrence_kind: 'after_completion',
+      recurrence_interval: dstInterval,
+      reminder_at: warsawLocalToIso(todayKey, '09:00'),
+      reminder_repeat_minutes: 15,
+    })
+    assert.equal(warsawDateKey(dstReminder.available_from), dstTargetKey)
+    assert.equal(warsawDateTimeKey(dstReminder.reminder_at), `${dstTargetKey} 09:00`)
 
     const eventCadence = await createCadence('Mecz wyjazdowy', {
       kind: 'event',
@@ -371,13 +460,141 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
       recurrence_kind: 'day_of_month',
       recurrence_day: 15,
     })
-    assert.ok(String(monthly.available_from).slice(0, 10).endsWith('-15'))
+    assert.ok(warsawDateKey(monthly.available_from).endsWith('-15'))
 
     const yearly = await createCadence('Załatw PITy', {
       recurrence_kind: 'yearly',
       recurrence_anchor: '04-30',
     })
-    assert.ok(String(yearly.available_from).slice(0, 10).endsWith('-04-30'))
+    assert.ok(warsawDateKey(yearly.available_from).endsWith('-04-30'))
+
+    const reminderTask = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Przypomnienie test',
+          reminder_at: warsawLocalToIso(addDaysKey(todayKey, 1), '09:00'),
+        }),
+      },
+      token,
+    )
+    assert.equal(reminderTask.status, 200, JSON.stringify(reminderTask.body))
+    assert.equal(reminderTask.body.reminder_repeat_minutes, 30)
+    const reminderSent = await api(
+      `/api/collections/tasks/records/${reminderTask.body.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          reminder_last_sent_at: new Date().toISOString(),
+          reminder_snoozed_until: new Date(Date.now() + 600000).toISOString(),
+        }),
+      },
+      token,
+    )
+    assert.equal(reminderSent.status, 200, JSON.stringify(reminderSent.body))
+    const reminderCleared = await api(
+      `/api/collections/tasks/records/${reminderTask.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ reminder_at: '', reminder_repeat_minutes: 30 }) },
+      token,
+    )
+    assert.equal(reminderCleared.status, 200, JSON.stringify(reminderCleared.body))
+    assert.equal(reminderCleared.body.reminder_at, '')
+    assert.equal(reminderCleared.body.reminder_repeat_minutes, 0)
+    assert.equal(reminderCleared.body.reminder_last_sent_at, '')
+    assert.equal(reminderCleared.body.reminder_snoozed_until, '')
+    const reminderMoved = await api(
+      `/api/collections/tasks/records/${reminderTask.body.id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          reminder_at: warsawLocalToIso(addDaysKey(todayKey, 2), '10:30'),
+          reminder_repeat_minutes: 0,
+        }),
+      },
+      token,
+    )
+    assert.equal(reminderMoved.status, 200, JSON.stringify(reminderMoved.body))
+    assert.equal(reminderMoved.body.reminder_repeat_minutes, 30)
+    assert.equal(reminderMoved.body.reminder_last_sent_at, '')
+    assert.equal(reminderMoved.body.reminder_snoozed_until, '')
+
+    const withFollowUp = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Kadencja z follow-upem',
+          recurrence_kind: 'after_completion',
+          recurrence_interval: 3,
+        }),
+      },
+      token,
+    )
+    assert.equal(withFollowUp.status, 200, JSON.stringify(withFollowUp.body))
+    const manualFollow = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Ręczny follow-up' }),
+      },
+      token,
+    )
+    assert.equal(manualFollow.status, 200, JSON.stringify(manualFollow.body))
+    const manualRelation = await api(
+      '/api/collections/task_relations/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          from_task: manualFollow.body.id,
+          to_task: withFollowUp.body.id,
+          kind: 'follows',
+        }),
+      },
+      token,
+    )
+    assert.equal(manualRelation.status, 200, JSON.stringify(manualRelation.body))
+    const completeWithFollowUp = await api(
+      `/api/collections/tasks/records/${withFollowUp.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ status: 'done', resolution: 'completed' }) },
+      token,
+    )
+    assert.equal(completeWithFollowUp.status, 200, JSON.stringify(completeWithFollowUp.body))
+    const withFollowUpList = await api(
+      `/api/collections/tasks/records?perPage=200&filter=${encodeURIComponent(`workspace = "${workspace.id}" && title = "Kadencja z follow-upem"`)}`,
+      {},
+      token,
+    )
+    assert.equal(withFollowUpList.status, 200)
+    const cadenceWithFollowUp = withFollowUpList.body.items.find((item) => item.id !== withFollowUp.body.id)
+    assert.ok(cadenceWithFollowUp, 'manual follow-up must not block cadence creation')
+    const cadenceRelations = await api(
+      `/api/collections/task_relations/records?filter=${encodeURIComponent(`to_task = "${withFollowUp.body.id}" && kind = "follows"`)}`,
+      {},
+      token,
+    )
+    assert.equal(cadenceRelations.status, 200)
+    assert.equal(cadenceRelations.body.items.length, 2)
+    await api(
+      `/api/collections/tasks/records/${withFollowUp.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ status: 'open', resolution: '' }) },
+      token,
+    )
+    const secondComplete = await api(
+      `/api/collections/tasks/records/${withFollowUp.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ status: 'done', resolution: 'completed' }) },
+      token,
+    )
+    assert.equal(secondComplete.status, 200, JSON.stringify(secondComplete.body))
+    const afterRecomplete = await api(
+      `/api/collections/tasks/records?perPage=200&filter=${encodeURIComponent(`workspace = "${workspace.id}" && title = "Kadencja z follow-upem"`)}`,
+      {},
+      token,
+    )
+    assert.equal(afterRecomplete.body.items.length, 2)
 
     const subs = await api(
       '/api/collections/push_subscriptions/records',

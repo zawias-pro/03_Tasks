@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { formatLocalDate, formatLocalDateTime, localDateKey } from '../lib/dates.ts'
+import { formatLocalDate, formatLocalDateTime, localDateKey, toLocalDateTimeInput } from '../lib/dates.ts'
 import { errorMessage } from '../lib/errors.ts'
 import type {
   LocalComment,
@@ -15,6 +15,7 @@ import type {
   TaskStatus,
 } from '../model.ts'
 import { statusDot, statusLabel, tagTone } from '../ui.ts'
+import { formatCadenceSchedule, nextCadenceSchedule } from './cadence.ts'
 import { relationChoices } from './relationKinds.ts'
 
 type Props = {
@@ -110,16 +111,7 @@ const weekdayOptions = [
   ['sun', 'nd'],
 ]
 
-const pad2 = (value: number) => String(value).padStart(2, '0')
-
 const toDateInput = (value: string) => localDateKey(value)
-
-const toLocalInput = (value: string) => {
-  if (!value) return ''
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
-  if (Number.isNaN(date.getTime())) return ''
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}T${pad2(date.getHours())}:${pad2(date.getMinutes())}`
-}
 
 const fromDateInput = (value: string) => {
   if (!value) return ''
@@ -144,7 +136,7 @@ const draftFromTask = (task: LocalTask): Draft => ({
   tags: task.tags ?? [],
   availableFrom: toDateInput(task.available_from),
   dueAt: toDateInput(task.due_at),
-  reminderAt: toLocalInput(task.reminder_at),
+  reminderAt: toLocalDateTimeInput(task.reminder_at),
   reminderRepeat: String(task.reminder_repeat_minutes > 0 ? task.reminder_repeat_minutes : ''),
   recurrenceKind: task.recurrence_kind ?? 'none',
   recurrenceInterval: String(task.recurrence_interval > 0 ? task.recurrence_interval : ''),
@@ -153,10 +145,25 @@ const draftFromTask = (task: LocalTask): Draft => ({
   recurrenceAnchor: task.recurrence_anchor ?? '',
 })
 
+const cadenceInputFromDraft = (draft: Draft) => {
+  let reminderRepeatMinutes = 0
+  if (draft.reminderAt) reminderRepeatMinutes = Number(draft.reminderRepeat) > 0 ? Number(draft.reminderRepeat) : 30
+  return {
+    recurrenceKind: draft.recurrenceKind,
+    recurrenceInterval: Number(draft.recurrenceInterval) > 0 ? Number(draft.recurrenceInterval) : 0,
+    recurrenceWeekdays: draft.recurrenceWeekdays,
+    recurrenceDay: Number(draft.recurrenceDay) > 0 ? Number(draft.recurrenceDay) : 0,
+    recurrenceAnchor: draft.recurrenceAnchor.trim(),
+    availableFrom: draft.availableFrom,
+    dueAt: draft.dueAt,
+    reminderAt: draft.reminderAt,
+    reminderRepeatMinutes,
+  }
+}
+
 const changesFromDraft = (draft: Draft): Partial<LocalTask> => {
   let repeatValue = 0
-  if (Number(draft.reminderRepeat) > 0) repeatValue = Number(draft.reminderRepeat)
-  else if (draft.reminderAt) repeatValue = 30
+  if (draft.reminderAt) repeatValue = Number(draft.reminderRepeat) > 0 ? Number(draft.reminderRepeat) : 30
   return {
     title: draft.title.trim(),
     description: draft.description,
@@ -195,6 +202,7 @@ const eventLabel = (event: LocalEvent) => {
   if (event.action === 'comments.create') return 'Dodano komentarz'
   if (event.action === 'task_relations.create') return 'Dodano relację'
   if (event.action === 'task_relations.delete') return 'Usunięto relację'
+  if (event.action === 'cadence.created') return 'Utworzono następne zadanie (kadencja)'
   if (event.action === 'tags.create') return 'Utworzono tag'
   return event.action
 }
@@ -294,6 +302,26 @@ const actorHistoryLabel = (event: LocalEvent) => {
 }
 
 const eventChanges = (event: LocalEvent, tags: LocalTag[], tasks: LocalTask[], taskId: string): EventChange[] => {
+  if (event.action === 'cadence.created') {
+    const snapshot = parseSnapshot(event.after_json)
+    if (!snapshot) return []
+    const changes: EventChange[] = []
+    const nextTitle = snapshotText(snapshot.title)
+    if (nextTitle) changes.push({ label: 'Następne zadanie', text: nextTitle })
+    const availableFrom = snapshotText(snapshot.available_from)
+    changes.push({ label: 'Od', text: availableFrom ? formatLocalDate(availableFrom) : 'brak' })
+    const dueAt = snapshotText(snapshot.due_at)
+    changes.push({ label: 'Deadline', text: dueAt ? formatLocalDate(dueAt) : 'brak' })
+    const reminderAt = snapshotText(snapshot.reminder_at)
+    const reminderRepeat = Number(snapshotText(snapshot.reminder_repeat_minutes))
+    changes.push({
+      label: 'Przypomnienie',
+      text: reminderAt
+        ? `${formatLocalDateTime(reminderAt)}${reminderRepeat > 0 ? ` (co ${reminderRepeat} min)` : ''}`
+        : 'brak',
+    })
+    return changes
+  }
   if (event.action === 'task_relations.create' || event.action === 'task_relations.delete') {
     const snapshot = parseSnapshot(event.action === 'task_relations.create' ? event.after_json : event.before_json)
     if (!snapshot) return []
@@ -334,12 +362,12 @@ const eventChanges = (event: LocalEvent, tags: LocalTag[], tasks: LocalTask[], t
     { key: 'priority', label: 'Priorytet', format: (value) => priorityHistoryLabels[snapshotText(value)] ?? shortValue(value) },
     { key: 'inbox', label: 'Inbox', format: booleanHistoryValue },
     { key: 'in_today', label: 'Today', format: booleanHistoryValue },
-    { key: 'available_from', label: 'Dostępne od', format: availableHistoryValue },
-    { key: 'due_at', label: 'Termin', format: dueHistoryValue },
+    { key: 'available_from', label: 'Od', format: availableHistoryValue },
+    { key: 'due_at', label: 'Deadline', format: dueHistoryValue },
     { key: 'reminder_at', label: 'Przypomnienie', format: dateHistoryValue },
     {
       key: 'reminder_repeat_minutes',
-      label: 'Powtarzanie przypomnienia',
+      label: 'Powtarzaj co (min)',
       format: (value) => {
         const count = Number(snapshotText(value))
         return count > 0 ? `co ${count} min` : 'brak'
@@ -463,6 +491,10 @@ const TaskEditor = ({
   const [commentBusy, setCommentBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [completionPrompt, setCompletionPrompt] = useState<{
+    resolution: Exclude<TaskResolution, ''>
+    completedDateKey: string
+  } | null>(null)
   const pendingRelationDraft = Boolean(relationTarget)
 
   useEffect(
@@ -570,6 +602,10 @@ const TaskEditor = ({
   const visibleEvents = historyExpanded ? sortedEvents.slice(0, 40) : sortedEvents.slice(0, 5)
   const hiddenHistoryCount = Math.min(sortedEvents.length, 40) - 5
   const selectedTarget = relationTarget ? otherTasks.find((candidate) => candidate.id === relationTarget) ?? null : null
+  const completionPreview =
+    completionPrompt && completionPrompt.resolution === 'completed'
+      ? nextCadenceSchedule(cadenceInputFromDraft(draft), completionPrompt.completedDateKey)
+      : null
 
   const openTagPicker = () => {
     setTagPickerSelection([...draftRef.current.tags])
@@ -606,12 +642,24 @@ const TaskEditor = ({
   }
 
   const handleStatus = (value: TaskStatus) => {
+    if (value === 'done' && draftRef.current.status !== 'done' && draftRef.current.recurrenceKind !== 'none') {
+      setEditingField(null)
+      setCompletionPrompt({ resolution: 'completed', completedDateKey: localDateKey(new Date()) })
+      return
+    }
     updateDraft((current) => ({
       ...current,
       status: value,
       resolution: value === 'done' ? current.resolution || 'completed' : '',
     }))
     setEditingField(null)
+  }
+
+  const confirmCompletion = () => {
+    if (!completionPrompt) return
+    const resolution = completionPrompt.resolution
+    setCompletionPrompt(null)
+    updateDraft((current) => ({ ...current, status: 'done', resolution }))
   }
 
   const toggleWeekday = (id: string) => {
@@ -757,6 +805,9 @@ const TaskEditor = ({
     saveLabel = 'Niezapisane zmiany'
     saveTone = 'text-warn'
   }
+  let reminderRepeatLabel = 'Brak'
+  if (draft.reminderRepeat) reminderRepeatLabel = `${draft.reminderRepeat} min`
+  else if (draft.reminderAt) reminderRepeatLabel = '30 min'
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px] md:p-3" role="dialog" aria-modal="true">
@@ -958,35 +1009,6 @@ const TaskEditor = ({
                       </select>,
                     )}
                     {editRow(
-                      'dueAt',
-                      'Termin',
-                      draft.dueAt ? draft.dueAt : 'Brak',
-                      <div className="space-y-2">
-                        <input
-                          id="task-due-at"
-                          type="date"
-                          aria-label="Termin"
-                          value={draft.dueAt}
-                          onChange={(event) =>
-                            updateDraft((current) => ({ ...current, dueAt: event.target.value }))
-                          }
-                          className={fieldClass}
-                        />
-                        {draft.dueAt ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              updateDraft((current) => ({ ...current, dueAt: '' }))
-                              setEditingField(null)
-                            }}
-                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
-                          >
-                            Wyczyść termin
-                          </button>
-                        ) : null}
-                      </div>,
-                    )}
-                    {editRow(
                       'kind',
                       'Typ',
                       kindLabels[draft.kind],
@@ -1029,17 +1051,17 @@ const TaskEditor = ({
                 </section>
 
                 <section className="rounded-2xl border border-line bg-paper/40">
-                  <p className="px-4 pt-4 text-sm font-semibold">Harmonogram</p>
+                  <p className="px-4 pt-4 text-sm font-semibold">Terminy i przypomnienia</p>
                   <div className="mt-2 divide-y divide-line">
                     {editRow(
                       'availableFrom',
-                      'Dostępne od',
+                      'Od',
                       draft.availableFrom || 'Brak',
                       <div className="space-y-2">
                         <input
                           id="task-available-from"
                           type="date"
-                          aria-label="Dostępne od"
+                          aria-label="Od"
                           value={draft.availableFrom}
                           onChange={(event) =>
                             updateDraft((current) => ({ ...current, availableFrom: event.target.value }))
@@ -1055,7 +1077,36 @@ const TaskEditor = ({
                             }}
                             className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
                           >
-                            Wyczyść datę
+                            Wyczyść od
+                          </button>
+                        ) : null}
+                      </div>,
+                    )}
+                    {editRow(
+                      'dueAt',
+                      'Deadline',
+                      draft.dueAt || 'Brak',
+                      <div className="space-y-2">
+                        <input
+                          id="task-due-at"
+                          type="date"
+                          aria-label="Deadline"
+                          value={draft.dueAt}
+                          onChange={(event) =>
+                            updateDraft((current) => ({ ...current, dueAt: event.target.value }))
+                          }
+                          className={fieldClass}
+                        />
+                        {draft.dueAt ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateDraft((current) => ({ ...current, dueAt: '' }))
+                              setEditingField(null)
+                            }}
+                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                          >
+                            Wyczyść deadline
                           </button>
                         ) : null}
                       </div>,
@@ -1063,23 +1114,28 @@ const TaskEditor = ({
                     {editRow(
                       'reminderAt',
                       'Przypomnienie',
-                      draft.reminderAt ? formatLocalDateTime(fromLocalInput(draft.reminderAt)) : 'Brak',
+                      draft.reminderAt ? draft.reminderAt.replace('T', ' ') : 'Brak',
                       <div className="space-y-2">
                         <input
                           id="task-reminder-at"
                           type="datetime-local"
                           aria-label="Przypomnienie"
                           value={draft.reminderAt}
-                          onChange={(event) =>
-                            updateDraft((current) => ({ ...current, reminderAt: event.target.value }))
-                          }
+                          onChange={(event) => {
+                            const value = event.target.value
+                            updateDraft((current) => ({
+                              ...current,
+                              reminderAt: value,
+                              reminderRepeat: value ? current.reminderRepeat || '30' : '',
+                            }))
+                          }}
                           className={fieldClass}
                         />
                         {draft.reminderAt ? (
                           <button
                             type="button"
                             onClick={() => {
-                              updateDraft((current) => ({ ...current, reminderAt: '' }))
+                              updateDraft((current) => ({ ...current, reminderAt: '', reminderRepeat: '' }))
                               setEditingField(null)
                             }}
                             className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
@@ -1092,7 +1148,7 @@ const TaskEditor = ({
                     {editRow(
                       'reminderRepeat',
                       'Powtarzaj co (min)',
-                      draft.reminderRepeat || 'Brak',
+                      reminderRepeatLabel,
                       <input
                         type="number"
                         aria-label="Powtarzaj co (min)"
@@ -1103,12 +1159,23 @@ const TaskEditor = ({
                         onChange={(event) =>
                           updateDraft((current) => ({ ...current, reminderRepeat: event.target.value }))
                         }
+                        onBlur={() => {
+                          if (draftRef.current.reminderAt && !(Number(draftRef.current.reminderRepeat) > 0)) {
+                            updateDraft((current) => ({ ...current, reminderRepeat: '30' }))
+                          }
+                        }}
                         className={fieldClass}
                       />,
                     )}
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-line bg-paper/40">
+                  <p className="px-4 pt-4 text-sm font-semibold">Kadencja</p>
+                  <div className="mt-2 divide-y divide-line">
                     {editRow(
                       'cadence',
-                      'Kadencja',
+                      'Powtarzanie',
                       recurrenceLabels[draft.recurrenceKind],
                       <div className="space-y-3">
                         <select
@@ -1200,8 +1267,8 @@ const TaskEditor = ({
                           </label>
                         ) : null}
                         <p className="text-xs leading-relaxed text-muted">
-                          Po ukończeniu zadania powstanie kolejne z relacją follows i będzie widoczne po dacie
-                          dostępności.
+                          Po ukończeniu zadania z rozwiązaniem Wykonane powstanie następne z relacją follows. Od,
+                          Deadline i przypomnienie zostaną przesunięte zgodnie z kadencją.
                         </p>
                       </div>,
                     )}
@@ -1499,6 +1566,66 @@ const TaskEditor = ({
             </footer>
           </>
         )}
+
+        {completionPrompt ? (
+          <div
+            data-testid="completion-prompt"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label="Zakończ powtarzalne zadanie"
+            className="absolute inset-0 z-30 flex items-end justify-center bg-ink/40 p-4 backdrop-blur-[2px] sm:items-center"
+          >
+            <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-4 shadow-2xl sm:p-5">
+              <h3 className="text-base font-semibold text-ink">Zakończ powtarzalne zadanie</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">
+                Wybierz rozwiązanie.{' '}
+                {completionPrompt.resolution === 'completed'
+                  ? 'Po zapisaniu powstanie następne zadanie z kadencji.'
+                  : 'Kadencja nie utworzy następnego zadania.'}
+              </p>
+              <label className="mt-3 block">
+                <span className={labelClass}>Resolution</span>
+                <select
+                  aria-label="Resolution zakończenia"
+                  value={completionPrompt.resolution}
+                  onChange={(event) =>
+                    setCompletionPrompt((current) =>
+                      current
+                        ? { ...current, resolution: event.target.value as Exclude<TaskResolution, ''> }
+                        : current,
+                    )
+                  }
+                  className={fieldClass}
+                >
+                  <option value="completed">Wykonane</option>
+                  <option value="won't_do">Odrzucone (won't do)</option>
+                  <option value="duplicate">Duplikat</option>
+                </select>
+              </label>
+              {completionPreview ? (
+                <div
+                  data-testid="cadence-preview"
+                  className="mt-3 rounded-xl border border-accent/30 bg-accent-soft/50 p-3 text-sm leading-relaxed text-ink"
+                >
+                  <p className="font-semibold">Następne zadanie: {draft.title.trim() || task.title}</p>
+                  <p className="mt-1 whitespace-pre-line">{formatCadenceSchedule(completionPreview)}</p>
+                </div>
+              ) : null}
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setCompletionPrompt(null)} className={secondaryButton}>
+                  Anuluj
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmCompletion}
+                  className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover"
+                >
+                  Zakończ zadanie
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         {tagPickerOpen ? (
           <div

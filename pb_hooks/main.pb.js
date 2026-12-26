@@ -19,6 +19,8 @@ onRecordCreateRequest((e) => {
     if (!body.priority) record.set("priority", "normal");
     if (!body.kind) record.set("kind", "task");
     if (!body.recurrence_kind) record.set("recurrence_kind", "none");
+    if (!record.getString("reminder_at")) record.set("reminder_repeat_minutes", 0);
+    else if (record.getInt("reminder_repeat_minutes") <= 0) record.set("reminder_repeat_minutes", 30);
     if (record.getString("status") === "done" && !record.getString("resolution")) {
       throw new BadRequestError("Status done wymaga resolution.");
     }
@@ -230,6 +232,12 @@ onRecordUpdateRequest((e) => {
     if (record.getString("status") !== "done" && record.getString("resolution")) {
       throw new BadRequestError("Resolution jest dozwolone tylko przy statusie done.");
     }
+    if (!record.getString("reminder_at")) record.set("reminder_repeat_minutes", 0);
+    else if (record.getInt("reminder_repeat_minutes") <= 0) record.set("reminder_repeat_minutes", 30);
+    if (record.getString("reminder_at") !== original.getString("reminder_at")) {
+      record.set("reminder_last_sent_at", "");
+      record.set("reminder_snoozed_until", "");
+    }
     if (!record.getString("kind")) record.set("kind", "task");
     const wasDone = original.getString("status") === "done";
     const isDone = record.getString("status") === "done";
@@ -348,140 +356,225 @@ onRecordUpdateRequest((e) => {
     const isDone = record.getString("status") === "done";
     const kind = record.getString("recurrence_kind");
     if (!wasDone && isDone && record.getString("resolution") === "completed" && kind && kind !== "none") {
-      let existing = [];
+  const cadencePad = (value) => (value < 10 ? "0" + value : String(value));
+  const cadenceParse = (value) => {
+    if (!value || typeof value !== "string") return null;
+    const date = new Date(value.indexOf("T") >= 0 ? value : value.replace(" ", "T"));
+    return isNaN(date.getTime()) ? null : date;
+  };
+  const cadenceLastSundayUtc = (year, monthIndex) => {
+    const last = new Date(Date.UTC(year, monthIndex + 1, 0));
+    const date = last.getUTCDate() - last.getUTCDay();
+    return Date.UTC(year, monthIndex, date, 1, 0, 0);
+  };
+  const cadenceWarsawOffset = (instant) => {
+    const year = new Date(instant).getUTCFullYear();
+    const start = cadenceLastSundayUtc(year, 2);
+    const end = cadenceLastSundayUtc(year, 9);
+    return instant >= start && instant < end ? 7200000 : 3600000;
+  };
+  const cadenceLocalParts = (date) => {
+    const shifted = new Date(date.getTime() + cadenceWarsawOffset(date.getTime()));
+    return {
+      year: shifted.getUTCFullYear(),
+      month: shifted.getUTCMonth() + 1,
+      day: shifted.getUTCDate(),
+      hour: shifted.getUTCHours(),
+      minute: shifted.getUTCMinutes(),
+      second: shifted.getUTCSeconds(),
+    };
+  };
+  const cadenceLocalToUtc = (dateKey, time) => {
+    const dateParts = dateKey.split("-").map(Number);
+    const timeParts = (time || "00:00").split(":").map(Number);
+    const target = Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2], timeParts[0] || 0, timeParts[1] || 0, 0);
+    let offset = cadenceWarsawOffset(target);
+    let result = target - offset;
+    const second = cadenceWarsawOffset(result);
+    if (second !== offset) result = target - second;
+    return new Date(result);
+  };
+  const cadenceKeyFromInstant = (date) => {
+    const parts = cadenceLocalParts(date);
+    return parts.year + "-" + cadencePad(parts.month) + "-" + cadencePad(parts.day);
+  };
+  const cadenceDateKey = (value) => {
+    if (!value) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const date = cadenceParse(value);
+    return date ? cadenceKeyFromInstant(date) : "";
+  };
+  const cadenceAddDays = (key, days) => {
+    const parts = key.split("-").map(Number);
+    return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]) + days * 86400000).toISOString().slice(0, 10);
+  };
+  const cadenceDaysBetween = (from, to) => {
+    const a = from.split("-").map(Number);
+    const b = to.split("-").map(Number);
+    return Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 86400000);
+  };
+  const cadenceWeekday = (key) => {
+    const parts = key.split("-").map(Number);
+    return ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay()];
+  };
+  const cadenceDaysInMonth = (year, monthIndex) => new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const cadenceNext = (record) => {
+    const kind = record.getString("recurrence_kind");
+    if (!kind || kind === "none") return null;
+    const completedKey = cadenceKeyFromInstant(new Date());
+    const sourceStart = cadenceDateKey(record.getString("available_from"));
+    const sourceDeadline = cadenceDateKey(record.getString("due_at"));
+    const baseKey = sourceDeadline && sourceDeadline > completedKey ? sourceDeadline : completedKey;
+    let nextStart = "";
+    if (kind === "after_completion") {
+      const interval = record.getInt("recurrence_interval") > 0 ? record.getInt("recurrence_interval") : 1;
+      nextStart = cadenceAddDays(completedKey, interval);
+    } else if (kind === "weekdays") {
+      const wanted = record.get("recurrence_weekdays") || [];
+      for (let offset = 1; offset <= 7; offset += 1) {
+        const candidate = cadenceAddDays(baseKey, offset);
+        if (wanted.indexOf(cadenceWeekday(candidate)) >= 0) {
+          nextStart = candidate;
+          break;
+        }
+      }
+      if (!nextStart) nextStart = cadenceAddDays(baseKey, 7);
+    } else if (kind === "day_of_month") {
+      const day = Math.min(31, record.getInt("recurrence_day") > 0 ? record.getInt("recurrence_day") : 1);
+      const baseParts = baseKey.split("-").map(Number);
+      let year = baseParts[0];
+      let month = baseParts[1];
+      for (let attempt = 0; attempt < 24; attempt += 1) {
+        const monthIndex = month - 1;
+        const candidate = year + "-" + cadencePad(month) + "-" + cadencePad(Math.min(day, cadenceDaysInMonth(year, monthIndex)));
+        if (candidate > baseKey) {
+          nextStart = candidate;
+          break;
+        }
+        month += 1;
+        if (month > 12) {
+          month = 1;
+          year += 1;
+        }
+      }
+    } else if (kind === "yearly") {
+      const rawAnchor = record.getString("recurrence_anchor") || "01-01";
+      const match = /^(\d{2})-(\d{2})$/.exec(rawAnchor);
+      let month = match ? Number(match[1]) : 1;
+      let day = match ? Number(match[2]) : 1;
+      if (month < 1 || month > 12) month = 1;
+      if (day < 1 || day > 31) day = 1;
+      let year = Number(baseKey.slice(0, 4));
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const monthIndex = month - 1;
+        const candidate = year + "-" + cadencePad(month) + "-" + cadencePad(Math.min(day, cadenceDaysInMonth(year, monthIndex)));
+        if (candidate > baseKey) {
+          nextStart = candidate;
+          break;
+        }
+        year += 1;
+      }
+    }
+    if (!nextStart) return null;
+    const anchor = sourceStart || sourceDeadline || completedKey;
+    let nextDeadlineKey = "";
+    if (sourceDeadline) nextDeadlineKey = cadenceAddDays(nextStart, cadenceDaysBetween(anchor, sourceDeadline));
+    let nextReminderAt = "";
+    let nextRepeat = 0;
+    const sourceReminder = cadenceParse(record.getString("reminder_at"));
+    if (sourceReminder) {
+      const reminderParts = cadenceLocalParts(sourceReminder);
+      const reminderDateKey = reminderParts.year + "-" + cadencePad(reminderParts.month) + "-" + cadencePad(reminderParts.day);
+      const reminderOffset = cadenceDaysBetween(anchor, reminderDateKey);
+      const nextReminderDate = cadenceAddDays(nextStart, reminderOffset);
+      nextReminderAt = cadenceLocalToUtc(
+        nextReminderDate,
+        cadencePad(reminderParts.hour) + ":" + cadencePad(reminderParts.minute),
+      ).toISOString();
+      nextRepeat = record.getInt("reminder_repeat_minutes") > 0 ? record.getInt("reminder_repeat_minutes") : 30;
+    }
+    return {
+      availableFrom: cadenceLocalToUtc(nextStart, "00:00").toISOString(),
+      dueAt: nextDeadlineKey ? cadenceLocalToUtc(nextDeadlineKey, "00:00").toISOString() : "",
+      reminderAt: nextReminderAt,
+      reminderRepeatMinutes: nextRepeat,
+    };
+  };
+
+      let existingCadence = [];
       try {
-        existing = e.app.findRecordsByFilter(
-          "task_relations",
-          'to_task = "' + record.id + '" && kind = "follows"',
+        existingCadence = e.app.findRecordsByFilter(
+          "events",
+          'action = "cadence.created" && entity = "tasks" && entity_id = "' + record.id + '"',
           "",
           1,
           0,
         );
-      } catch (err) { void err; existing = []; }
-      if (!existing || existing.length === 0) {
-        const pad = (value) => (value < 10 ? "0" + value : String(value));
-        const toDate = (date) =>
-          date.getUTCFullYear() + "-" + pad(date.getUTCMonth() + 1) + "-" + pad(date.getUTCDate());
-        const parseDate = (value) => new Date(value + "T00:00:00.000Z");
-        const addDays = (value, days) => {
-          const date = parseDate(value);
-          date.setUTCDate(date.getUTCDate() + days);
-          return toDate(date);
+      } catch (err) { void err; existingCadence = []; }
+      const schedule = existingCadence && existingCadence.length > 0 ? null : cadenceNext(record);
+      if (schedule) {
+        const next = new Record(e.app.findCollectionByNameOrId("tasks"));
+        next.set("workspace", record.getString("workspace"));
+        next.set("title", record.getString("title"));
+        next.set("description", record.getString("description"));
+        next.set("status", "open");
+        next.set("resolution", "");
+        next.set("inbox", false);
+        next.set("in_today", false);
+        next.set("priority", record.getString("priority") || "normal");
+        next.set("kind", record.getString("kind") || "task");
+        next.set("tags", record.get("tags") || []);
+        next.set("available_from", schedule.availableFrom);
+        next.set("due_at", schedule.dueAt);
+        if (schedule.reminderAt) {
+          next.set("reminder_at", schedule.reminderAt);
+          next.set("reminder_repeat_minutes", schedule.reminderRepeatMinutes);
+        }
+        next.set("recurrence_kind", kind);
+        next.set("recurrence_interval", record.getInt("recurrence_interval"));
+        next.set("recurrence_weekdays", record.get("recurrence_weekdays") || []);
+        next.set("recurrence_day", record.getInt("recurrence_day"));
+        next.set("recurrence_anchor", record.getString("recurrence_anchor"));
+        e.app.save(next);
+
+        const relation = new Record(e.app.findCollectionByNameOrId("task_relations"));
+        relation.set("workspace", record.getString("workspace"));
+        relation.set("from_task", next.id);
+        relation.set("to_task", record.id);
+        relation.set("kind", "follows");
+        e.app.save(relation);
+
+        const writeCadenceEvent = (action, entity, entityId, after) => {
+          const log = new Record(e.app.findCollectionByNameOrId("events"));
+          log.set("workspace", record.getString("workspace"));
+          log.set("actor_kind", "system");
+          log.set("actor_id", "system");
+          log.set("actor_name", "system");
+          log.set("source", "system");
+          log.set("action", action);
+          log.set("entity", entity);
+          log.set("entity_id", entityId);
+          log.set("before_json", "");
+          log.set("after_json", JSON.stringify(after));
+          e.app.save(log);
         };
-        let today = new Date().toISOString().slice(0, 10);
-        try {
-          const local = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Warsaw" });
-          if (/^\d{4}-\d{2}-\d{2}$/.test(local)) today = local;
-        } catch (err) { void err; }
-        let nextDate = "";
-        if (kind === "after_completion") {
-          nextDate = addDays(today, record.getInt("recurrence_interval") || 1);
-        } else if (kind === "weekdays") {
-          const names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-          const wanted = record.get("recurrence_weekdays") || [];
-          for (let offset = 1; offset <= 7; offset += 1) {
-            const candidate = addDays(today, offset);
-            const weekday = parseDate(candidate).getUTCDay();
-            if (wanted.indexOf(names[weekday]) >= 0) {
-              nextDate = candidate;
-              break;
-            }
-          }
-          if (!nextDate) nextDate = addDays(today, 7);
-        } else if (kind === "day_of_month") {
-          const day = record.getInt("recurrence_day") || 1;
-          const now = parseDate(today);
-          let year = now.getUTCFullYear();
-          let month = now.getUTCMonth();
-          if (now.getUTCDate() >= day) {
-            month += 1;
-            if (month > 11) {
-              month = 0;
-              year += 1;
-            }
-          }
-          const maxDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-          nextDate = toDate(new Date(Date.UTC(year, month, Math.min(day, maxDay))));
-        } else if (kind === "yearly") {
-          const anchor = record.getString("recurrence_anchor") || "01-01";
-          let year = parseDate(today).getUTCFullYear();
-          const due = record.getString("due_at");
-          if (due.length >= 4) {
-            const dueYear = parseInt(due.slice(0, 4), 10);
-            if (!isNaN(dueYear) && dueYear >= year) year = dueYear;
-          }
-          nextDate = year + 1 + "-" + anchor;
-        }
-        if (nextDate) {
-          const next = new Record(e.app.findCollectionByNameOrId("tasks"));
-          next.set("workspace", record.getString("workspace"));
-          next.set("title", record.getString("title"));
-          next.set("description", record.getString("description"));
-          next.set("status", "open");
-          next.set("resolution", "");
-          next.set("inbox", false);
-          next.set("in_today", false);
-          next.set("priority", record.getString("priority") || "normal");
-          next.set("kind", record.getString("kind") || "task");
-          next.set("tags", record.get("tags") || []);
-          next.set("recurrence_kind", kind);
-          next.set("recurrence_interval", record.getInt("recurrence_interval"));
-          next.set("recurrence_weekdays", record.get("recurrence_weekdays") || []);
-          next.set("recurrence_day", record.getInt("recurrence_day"));
-          next.set("recurrence_anchor", record.getString("recurrence_anchor"));
-          next.set("available_from", nextDate);
-          const repeat = record.getInt("reminder_repeat_minutes");
-          if (repeat > 0) {
-            const source = record.getString("reminder_at") || record.getString("due_at");
-            if (source.length >= 19) {
-              next.set("reminder_at", nextDate + " " + source.slice(11, 19) + ".000Z");
-              next.set("reminder_repeat_minutes", repeat);
-            }
-          }
-          e.app.save(next);
-
-          const relation = new Record(e.app.findCollectionByNameOrId("task_relations"));
-          relation.set("workspace", record.getString("workspace"));
-          relation.set("from_task", next.id);
-          relation.set("to_task", record.id);
-          relation.set("kind", "follows");
-          e.app.save(relation);
-
-          const nextLog = new Record(e.app.findCollectionByNameOrId("events"));
-          nextLog.set("workspace", record.getString("workspace"));
-          nextLog.set("actor_kind", who.kind);
-          nextLog.set("actor_id", who.id);
-          nextLog.set("actor_name", who.name);
-          nextLog.set("source", "system");
-          nextLog.set("action", "tasks.create");
-          nextLog.set("entity", "tasks");
-          nextLog.set("entity_id", next.id);
-          nextLog.set("before_json", "");
-          nextLog.set("after_json", JSON.stringify(snapshot(next)));
-          e.app.save(nextLog);
-
-          const relationLog = new Record(e.app.findCollectionByNameOrId("events"));
-          relationLog.set("workspace", record.getString("workspace"));
-          relationLog.set("actor_kind", who.kind);
-          relationLog.set("actor_id", who.id);
-          relationLog.set("actor_name", who.name);
-          relationLog.set("source", "system");
-          relationLog.set("action", "task_relations.create");
-          relationLog.set("entity", "task_relations");
-          relationLog.set("entity_id", relation.id);
-          relationLog.set("before_json", "");
-          relationLog.set(
-            "after_json",
-            JSON.stringify({
-              id: relation.id,
-              workspace: relation.getString("workspace"),
-              from_task: relation.getString("from_task"),
-              to_task: relation.getString("to_task"),
-              kind: relation.getString("kind"),
-            }),
-          );
-          e.app.save(relationLog);
-        }
+        writeCadenceEvent("cadence.created", "tasks", record.id, {
+          next_task_id: next.id,
+          title: next.getString("title"),
+          available_from: next.getString("available_from"),
+          due_at: next.getString("due_at"),
+          reminder_at: next.getString("reminder_at"),
+          reminder_repeat_minutes: next.getInt("reminder_repeat_minutes"),
+          recurrence_kind: kind,
+        });
+        writeCadenceEvent("tasks.create", "tasks", next.id, snapshot(next));
+        writeCadenceEvent("task_relations.create", "task_relations", relation.id, {
+          id: relation.id,
+          workspace: relation.getString("workspace"),
+          from_task: relation.getString("from_task"),
+          to_task: relation.getString("to_task"),
+          kind: relation.getString("kind"),
+        });
       }
     }
   }
