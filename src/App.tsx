@@ -894,8 +894,9 @@ const App = () => {
             <span className="grid size-8 place-items-center rounded-xl bg-accent text-xs font-bold text-white">03</span>
             <div>
               <p className="text-sm font-semibold tracking-tight text-white">03_Tasks</p>
-              <p className="text-[11px] text-sage">Zadania offline-first</p>
-              <p className="text-[10px] text-sage/70">Wersja {appVersion}</p>
+              <p data-testid="app-version" className="text-[11px] text-sage">
+                {appVersion}
+              </p>
             </div>
           </div>
         </div>

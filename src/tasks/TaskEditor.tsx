@@ -73,6 +73,8 @@ type Draft = {
 
 const fieldClass =
   'w-full min-w-0 max-w-full rounded-xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15'
+const inlineFieldClass =
+  'min-w-0 flex-1 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-right text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15'
 const labelClass = 'mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted'
 const secondaryButton =
   'rounded-xl border border-line bg-panel px-3.5 py-2 text-sm font-medium text-muted transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
@@ -590,6 +592,24 @@ const TaskEditor = ({
     onClose()
   }
 
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      if (completionPrompt) {
+        setCompletionPrompt(null)
+        return
+      }
+      if (task.deleted_at) {
+        onClose()
+        return
+      }
+      void flushAndClose()
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  })
+
   const isDeleted = Boolean(task.deleted_at)
   const taskRelations = relations.filter((relation) => relation.from_task === task.id || relation.to_task === task.id)
   const otherTasks = allTasks.filter((candidate) => candidate.id !== task.id && !candidate.deleted_at)
@@ -793,20 +813,32 @@ const TaskEditor = ({
     }
   }
 
-  const editRow = (field: DetailField, label: string, value: ReactNode, control: ReactNode) => {
+  const editRow = (
+    field: DetailField,
+    label: string,
+    value: ReactNode,
+    control: ReactNode,
+    extra?: ReactNode,
+  ) => {
     const active = editingField === field
     return (
       <div key={field} data-detail-row={field}>
-        <button
-          type="button"
-          aria-expanded={active}
-          onClick={() => setEditingField(active ? null : field)}
-          className="flex min-h-12 w-full items-center justify-between gap-4 px-4 py-2.5 text-left transition hover:bg-panel/60"
-        >
+        <div className={`flex min-h-12 items-center justify-between gap-3 px-4 py-2.5 ${active ? 'bg-panel/40' : ''}`}>
           <span className="shrink-0 text-sm text-muted">{label}</span>
-          <span className="min-w-0 truncate text-right text-sm font-medium text-ink">{value}</span>
-        </button>
-        {active ? <div className="px-4 pb-3">{control}</div> : null}
+          {active ? (
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">{control}</div>
+          ) : (
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setEditingField(field)}
+              className="min-w-0 flex-1 truncate rounded-lg text-right text-sm font-medium text-ink transition hover:text-accent"
+            >
+              {value}
+            </button>
+          )}
+        </div>
+        {active && extra ? <div className="px-4 pb-3">{extra}</div> : null}
       </div>
     )
   }
@@ -988,7 +1020,7 @@ const TaskEditor = ({
                         aria-label="Status"
                         value={draft.status}
                         onChange={(event) => handleStatus(event.target.value as TaskStatus)}
-                        className={fieldClass}
+                        className={`${inlineFieldClass} max-w-[230px]`}
                       >
                         <option value="open">Otwarte</option>
                         <option value="in_progress">W trakcie</option>
@@ -1010,7 +1042,7 @@ const TaskEditor = ({
                               }))
                               setEditingField(null)
                             }}
-                            className={fieldClass}
+                            className={`${inlineFieldClass} max-w-[230px]`}
                           >
                             <option value="">Wybierz...</option>
                             <option value="completed">Wykonane</option>
@@ -1030,7 +1062,7 @@ const TaskEditor = ({
                           updateDraft((current) => ({ ...current, priority: event.target.value as TaskPriority }))
                           setEditingField(null)
                         }}
-                        className={fieldClass}
+                        className={`${inlineFieldClass} max-w-[230px]`}
                       >
                         <option value="normal">Standardowy</option>
                         <option value="high">Wysoki</option>
@@ -1047,7 +1079,7 @@ const TaskEditor = ({
                           updateDraft((current) => ({ ...current, kind: event.target.value as TaskKind }))
                           setEditingField(null)
                         }}
-                        className={fieldClass}
+                        className={`${inlineFieldClass} max-w-[230px]`}
                       >
                         <option value="task">Zadanie</option>
                         <option value="event">Wydarzenie</option>
@@ -1085,7 +1117,7 @@ const TaskEditor = ({
                       'availableFrom',
                       'Od',
                       draft.availableFrom || 'Brak',
-                      <div className="space-y-2">
+                      <>
                         <input
                           id="task-available-from"
                           type="date"
@@ -1094,27 +1126,29 @@ const TaskEditor = ({
                           onChange={(event) =>
                             updateDraft((current) => ({ ...current, availableFrom: event.target.value }))
                           }
-                          className={fieldClass}
+                          className={`${inlineFieldClass} max-w-[190px]`}
                         />
                         {draft.availableFrom ? (
                           <button
                             type="button"
+                            aria-label="Wyczyść od"
+                            title="Wyczyść od"
                             onClick={() => {
                               updateDraft((current) => ({ ...current, availableFrom: '' }))
                               setEditingField(null)
                             }}
-                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted transition hover:border-ink/20 hover:text-ink"
                           >
-                            Wyczyść od
+                            <CloseIcon className="size-4" />
                           </button>
                         ) : null}
-                      </div>,
+                      </>,
                     )}
                     {editRow(
                       'dueAt',
                       'Deadline',
                       draft.dueAt || 'Brak',
-                      <div className="space-y-2">
+                      <>
                         <input
                           id="task-due-at"
                           type="date"
@@ -1123,27 +1157,29 @@ const TaskEditor = ({
                           onChange={(event) =>
                             updateDraft((current) => ({ ...current, dueAt: event.target.value }))
                           }
-                          className={fieldClass}
+                          className={`${inlineFieldClass} max-w-[190px]`}
                         />
                         {draft.dueAt ? (
                           <button
                             type="button"
+                            aria-label="Wyczyść deadline"
+                            title="Wyczyść deadline"
                             onClick={() => {
                               updateDraft((current) => ({ ...current, dueAt: '' }))
                               setEditingField(null)
                             }}
-                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted transition hover:border-ink/20 hover:text-ink"
                           >
-                            Wyczyść deadline
+                            <CloseIcon className="size-4" />
                           </button>
                         ) : null}
-                      </div>,
+                      </>,
                     )}
                     {editRow(
                       'reminderAt',
                       'Przypomnienie',
                       draft.reminderAt ? draft.reminderAt.replace('T', ' ') : 'Brak',
-                      <div className="space-y-2">
+                      <>
                         <input
                           id="task-reminder-at"
                           type="datetime-local"
@@ -1157,21 +1193,23 @@ const TaskEditor = ({
                               reminderRepeat: value ? current.reminderRepeat || '30' : '',
                             }))
                           }}
-                          className={fieldClass}
+                          className={`${inlineFieldClass} max-w-[200px]`}
                         />
                         {draft.reminderAt ? (
                           <button
                             type="button"
+                            aria-label="Wyczyść przypomnienie"
+                            title="Wyczyść przypomnienie"
                             onClick={() => {
                               updateDraft((current) => ({ ...current, reminderAt: '', reminderRepeat: '' }))
                               setEditingField(null)
                             }}
-                            className="rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted transition hover:border-ink/20 hover:text-ink"
                           >
-                            Wyczyść przypomnienie
+                            <CloseIcon className="size-4" />
                           </button>
                         ) : null}
-                      </div>,
+                      </>,
                     )}
                     {editRow(
                       'reminderRepeat',
@@ -1192,7 +1230,7 @@ const TaskEditor = ({
                             updateDraft((current) => ({ ...current, reminderRepeat: '30' }))
                           }
                         }}
-                        className={fieldClass}
+                        className={`${inlineFieldClass} max-w-[110px]`}
                       />,
                     )}
                   </div>
@@ -1205,100 +1243,102 @@ const TaskEditor = ({
                       'cadence',
                       'Powtarzanie',
                       recurrenceSummary(draft),
-                      <div className="space-y-3">
-                        <select
-                          aria-label="Kadencja"
-                          value={draft.recurrenceKind}
-                          onChange={(event) =>
-                            updateDraft((current) => ({
-                              ...current,
-                              recurrenceKind: event.target.value as RecurrenceKind,
-                            }))
-                          }
-                          className={fieldClass}
-                        >
-                          <option value="none">Brak</option>
-                          <option value="after_completion">Co N dni po ukończeniu</option>
-                          <option value="weekdays">W wybrane dni tygodnia</option>
-                          <option value="day_of_month">W wybrany dzień miesiąca</option>
-                          <option value="yearly">Co rok w dacie MM-DD</option>
-                        </select>
-                        {draft.recurrenceKind === 'after_completion' ? (
-                          <label className="block">
-                            <span className={labelClass}>Co ile dni</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={3650}
-                              aria-label="Co ile dni"
-                              value={draft.recurrenceInterval}
-                              onChange={(event) =>
-                                updateDraft((current) => ({
-                                  ...current,
-                                  recurrenceInterval: event.target.value,
-                                }))
-                              }
-                              className={fieldClass}
-                            />
-                          </label>
-                        ) : null}
-                        {draft.recurrenceKind === 'weekdays' ? (
-                          <div className="flex flex-wrap gap-2">
-                            {weekdayOptions.map(([id, label]) => (
-                              <label
-                                key={id}
-                                className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
-                                  draft.recurrenceWeekdays.includes(id)
-                                    ? 'border-accent bg-accent-soft text-accent'
-                                    : 'border-line bg-panel text-muted'
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={draft.recurrenceWeekdays.includes(id)}
-                                  onChange={() => toggleWeekday(id)}
-                                  className="sr-only"
-                                />
-                                {label}
-                              </label>
-                            ))}
-                          </div>
-                        ) : null}
-                        {draft.recurrenceKind === 'day_of_month' ? (
-                          <label className="block">
-                            <span className={labelClass}>Dzień miesiąca (1-31)</span>
-                            <input
-                              type="number"
-                              min={1}
-                              max={31}
-                              aria-label="Dzień miesiąca"
-                              value={draft.recurrenceDay}
-                              onChange={(event) =>
-                                updateDraft((current) => ({ ...current, recurrenceDay: event.target.value }))
-                              }
-                              className={fieldClass}
-                            />
-                          </label>
-                        ) : null}
-                        {draft.recurrenceKind === 'yearly' ? (
-                          <label className="block">
-                            <span className={labelClass}>Data roczna (MM-DD)</span>
-                            <input
-                              value={draft.recurrenceAnchor}
-                              onChange={(event) =>
-                                updateDraft((current) => ({ ...current, recurrenceAnchor: event.target.value }))
-                              }
-                              placeholder="04-30"
-                              aria-label="Data roczna"
-                              className={fieldClass}
-                            />
-                          </label>
-                        ) : null}
-                        <p className="text-xs leading-relaxed text-muted">
-                          Po ukończeniu zadania z rozwiązaniem Wykonane powstanie następne z relacją follows. Od,
-                          Deadline i przypomnienie zostaną przesunięte zgodnie z kadencją.
-                        </p>
-                      </div>,
+                      <select
+                        aria-label="Kadencja"
+                        value={draft.recurrenceKind}
+                        onChange={(event) =>
+                          updateDraft((current) => ({
+                            ...current,
+                            recurrenceKind: event.target.value as RecurrenceKind,
+                          }))
+                        }
+                        className={`${inlineFieldClass} max-w-[250px]`}
+                      >
+                        <option value="none">Brak</option>
+                        <option value="after_completion">Co N dni po ukończeniu</option>
+                        <option value="weekdays">W wybrane dni tygodnia</option>
+                        <option value="day_of_month">W wybrany dzień miesiąca</option>
+                        <option value="yearly">Co rok w dacie MM-DD</option>
+                      </select>,
+                      draft.recurrenceKind === 'none' ? null : (
+                        <div className="space-y-3">
+                          {draft.recurrenceKind === 'after_completion' ? (
+                            <label className="block">
+                              <span className={labelClass}>Co ile dni</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={3650}
+                                aria-label="Co ile dni"
+                                value={draft.recurrenceInterval}
+                                onChange={(event) =>
+                                  updateDraft((current) => ({
+                                    ...current,
+                                    recurrenceInterval: event.target.value,
+                                  }))
+                                }
+                                className={fieldClass}
+                              />
+                            </label>
+                          ) : null}
+                          {draft.recurrenceKind === 'weekdays' ? (
+                            <div className="flex flex-wrap gap-2">
+                              {weekdayOptions.map(([id, label]) => (
+                                <label
+                                  key={id}
+                                  className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
+                                    draft.recurrenceWeekdays.includes(id)
+                                      ? 'border-accent bg-accent-soft text-accent'
+                                      : 'border-line bg-panel text-muted'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={draft.recurrenceWeekdays.includes(id)}
+                                    onChange={() => toggleWeekday(id)}
+                                    className="sr-only"
+                                  />
+                                  {label}
+                                </label>
+                              ))}
+                            </div>
+                          ) : null}
+                          {draft.recurrenceKind === 'day_of_month' ? (
+                            <label className="block">
+                              <span className={labelClass}>Dzień miesiąca (1-31)</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={31}
+                                aria-label="Dzień miesiąca"
+                                value={draft.recurrenceDay}
+                                onChange={(event) =>
+                                  updateDraft((current) => ({ ...current, recurrenceDay: event.target.value }))
+                                }
+                                className={fieldClass}
+                              />
+                            </label>
+                          ) : null}
+                          {draft.recurrenceKind === 'yearly' ? (
+                            <label className="block">
+                              <span className={labelClass}>Data roczna (MM-DD)</span>
+                              <input
+                                value={draft.recurrenceAnchor}
+                                onChange={(event) =>
+                                  updateDraft((current) => ({ ...current, recurrenceAnchor: event.target.value }))
+                                }
+                                placeholder="04-30"
+                                aria-label="Data roczna"
+                                className={fieldClass}
+                              />
+                            </label>
+                          ) : null}
+                          <p className="text-xs leading-relaxed text-muted">
+                            Po ukończeniu zadania z rozwiązaniem Wykonane powstanie następne z relacją follows. Od,
+                            Deadline i przypomnienie zostaną przesunięte zgodnie z kadencją.
+                          </p>
+                        </div>
+                      ),
                     )}
                   </div>
                 </section>

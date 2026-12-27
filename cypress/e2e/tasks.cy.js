@@ -33,7 +33,7 @@ describe('03_Tasks E2E', () => {
   }
 
   const openField = (field) => {
-    cy.get(`[role="dialog"] [data-detail-row="${field}"] > button`).click()
+    cy.get(`[role="dialog"] [data-detail-row="${field}"] button`).first().click()
   }
 
   const closeEditor = () => {
@@ -232,6 +232,8 @@ describe('03_Tasks E2E', () => {
     openField('cadence')
     cy.get('select[aria-label="Kadencja"]').select('after_completion')
     cy.get('input[aria-label="Co ile dni"]').type('7')
+    closeEditor()
+    openTask(title)
     cy.get('[data-detail-row="cadence"]').should('contain', 'Co 7 dni po ukończeniu')
     openField('status')
     cy.get('select[aria-label="Status"]').select('done')
@@ -304,6 +306,26 @@ describe('03_Tasks E2E', () => {
     waitSynced()
     openTask(title)
     cy.get('[data-detail-row="dueAt"]').should('contain', '2026-12-31').and('not.contain', '00:30')
+  })
+
+  it('edits attribute rows in place and closes the editor with Escape', () => {
+    const title = unique('Wiersze edytora')
+    login()
+    capture(title)
+    openTask(title)
+    openField('kind')
+    cy.get('[data-detail-row="kind"] select[aria-label="Typ"]').should('be.visible')
+    cy.get('[data-detail-row="kind"] button').should('not.exist')
+    cy.get('[role="dialog"] select[aria-label="Typ"]').should('have.length', 1)
+    openField('priority')
+    cy.get('[data-detail-row="priority"] select[aria-label="Priorytet"]').should('be.visible')
+    cy.get('[data-detail-row="priority"] button').should('not.exist')
+    cy.get('select[aria-label="Priorytet"]').select('high')
+    cy.get('[data-detail-row="priority"]').should('contain', 'Wysoki')
+    cy.window().trigger('keydown', { key: 'Escape' })
+    cy.get('[role="dialog"]').should('not.exist')
+    cy.contains('button', title).find('[data-list-indicator]').should('have.attr', 'data-priority', 'high')
+    waitSynced()
   })
 
   it('shows task kind and priority on the list marker without completing', () => {
@@ -632,7 +654,7 @@ describe('03_Tasks E2E', () => {
       expect(rect.left).to.be.at.least(0)
       expect(rect.right).to.be.at.most(390)
     })
-    cy.contains('button', 'Wyczyść deadline').should('be.visible').click()
+    cy.get('[role="dialog"] button[aria-label="Wyczyść deadline"]').should('be.visible').click()
     cy.get('[data-detail-row="dueAt"]').should('contain', 'Brak')
     cy.get('[role="dialog"] button[aria-label="Zamknij"]').click()
     cy.get('[role="dialog"]').should('not.exist')
@@ -710,7 +732,12 @@ describe('03_Tasks E2E', () => {
     cy.viewport(844, 390)
     login()
     cy.get('aside').should('be.visible')
-    cy.get('aside').contains(/Wersja \d+\.\d+\.\d+/).should('be.visible')
+    cy.get('aside').contains('03_Tasks').should('be.visible')
+    cy.get('aside [data-testid="app-version"]')
+      .should('be.visible')
+      .invoke('text')
+      .should('match', /^\d+\.\d+\.\d+$/)
+    cy.get('aside').should('not.contain', 'Zadania offline-first').and('not.contain', 'Wersja')
     cy.get('aside').then(($aside) => {
       const el = $aside[0]
       expect(el.scrollHeight).to.be.greaterThan(el.clientHeight)

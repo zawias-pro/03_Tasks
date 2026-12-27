@@ -34,10 +34,10 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 
 #### Scenario: Version is visible in sidebar and phone menu
 - **WHEN** the app is open
-- **THEN** the sidebar and the phone Menu sheet show Wersja with the running package version number
+- **THEN** the sidebar shows the app name 03_Tasks with the bare version number directly below it, without a subtitle or Wersja prefix, and the phone Menu sheet also shows the running package version number
 
 ### Requirement: Visible application version
-The running application SHALL display its version from package.json as Wersja X.Y.Z in the desktop sidebar and in the mobile menu, so the user can verify which deployed build is active.
+The running application SHALL display its version from package.json directly below the app name in the desktop sidebar as the bare version number, and in the mobile menu, so the user can verify which deployed build is active. The sidebar brand block SHALL NOT show the Zadania offline-first subtitle or the Wersja word.
 
 #### Scenario: Deployed version matches the release tag
 - **WHEN** the app bundle is built for a release
@@ -137,7 +137,7 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Task editor panel
-Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, kind, Today and W Inboxie controls, a Terminy i przypomnienia section with Od, Deadline, Przypomnienie and Powtarzaj co (min) rows, a Kadencja section, relations, follow-up, comments and history. No form SHALL be visible when the panel first opens: attribute edit controls, short text inputs, the relation builder, the follow-up form and the comment form SHALL appear only after the user activates their read row or an explicit add button, and the tag selector opens only after activating the add-tag control. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń visible while the content scrolls; the footer SHALL NOT contain a Gotowe button. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Od and Deadline SHALL be date-only inputs without time, while Przypomnienie remains a datetime input. Setting a reminder SHALL default Powtarzaj co (min) to 30, and clearing the reminder SHALL clear both its repeat and stored send state. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
+Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, kind, Today and W Inboxie controls, a Terminy i przypomnienia section with Od, Deadline, Przypomnienie and Powtarzaj co (min) rows, a Kadencja section, relations, follow-up, comments and history. No form SHALL be visible when the panel first opens: attribute edit controls, short text inputs, the relation builder, the follow-up form and the comment form SHALL appear only after the user activates their read row or an explicit add button, and the tag selector opens only after activating the add-tag control. Activating an attribute row SHALL replace its right-side value with the edit control in place instead of adding a separate edit field below the row; only recurrence parameter controls may appear beneath the Powtarzanie row for the selected cadence kind. The Escape key SHALL close the task editor panel, flushing any pending text save first and keeping the relation-draft confirmation. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń visible while the content scrolls; the footer SHALL NOT contain a Gotowe button. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Od and Deadline SHALL be date-only inputs without time, while Przypomnienie remains a datetime input. Setting a reminder SHALL default Powtarzaj co (min) to 30, and clearing the reminder SHALL clear both its repeat and stored send state. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
 
 The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox flag is true, so checking it keeps the task in Inbox and unchecking moves it out. The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected tags SHALL show as coloured pills in the detail view.
 
@@ -145,9 +145,13 @@ The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox fl
 - **WHEN** the user opens a task from Inbox or from another list
 - **THEN** the same detail view shows tag pills, title, description and all attribute rows without switching tabs
 
-#### Scenario: Edit control appears on demand
+#### Scenario: Edit control replaces the value in place
 - **WHEN** the user taps the Priorytet row
-- **THEN** only that row expands to show the priority select, choosing Wysoki updates the row and saves automatically
+- **THEN** that row's right-side value is replaced by the priority select without adding a separate field below, and choosing Wysoki updates the row and saves automatically
+
+#### Scenario: Escape closes the editor
+- **WHEN** the task editor is open and the user presses Escape
+- **THEN** the editor closes, any pending edit is saved and the surrounding view stays unchanged
 
 #### Scenario: Editor opens without visible forms
 - **WHEN** the user opens a task detail view
@@ -174,7 +178,7 @@ The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox fl
 - **THEN** the date input stays inside the editor width without horizontal overflow
 
 #### Scenario: Clear a due date
-- **WHEN** a task has a due date and the user taps Wyczyść deadline
+- **WHEN** a task has a due date and the user activates its clear deadline control
 - **THEN** due_at is cleared locally and saved automatically and the task leaves Timeline
 
 #### Scenario: Schedule labels are explicit
