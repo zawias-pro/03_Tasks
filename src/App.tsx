@@ -125,8 +125,8 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   task: (
     <>
-      <rect x="4" y="4" width="16" height="16" rx="4" />
-      <path d="M8.5 12.2l2.3 2.3 4.7-4.8" />
+      <rect x="5" y="3.5" width="14" height="17" rx="3" />
+      <path d="M9 9h6M9 13h6" />
     </>
   ),
   tags: (
