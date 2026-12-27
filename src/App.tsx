@@ -12,7 +12,6 @@ import type { LocalEvent, LocalTask } from './model.ts'
 import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
-import { cadenceInputFromTask, formatCadenceSchedule, nextCadenceSchedule } from './tasks/cadence.ts'
 import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
@@ -38,6 +37,7 @@ type IconName =
   | 'check'
   | 'flag'
   | 'event'
+  | 'task'
   | 'tags'
 
 type ToastMessage = {
@@ -118,6 +118,12 @@ const iconPaths: Record<IconName, ReactNode> = {
     </>
   ),
   event: <path d="M12 3l2.2 5.2L20 9l-4.1 3.9L17 19l-5-3-5 3 1.1-6.1L4 9l5.8-.8L12 3z" />,
+  task: (
+    <>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17" />
+    </>
+  ),
   tags: (
     <>
       <path d="M20 13l-7 7-9-9V4h7l9 9z" />
@@ -817,75 +823,48 @@ const App = () => {
     navUnlockTimer.current = window.setTimeout(() => setNavLocked(false), 400)
   }
 
-  const handleToggleDone = async (task: LocalTask) => {
-    try {
-      if (task.status === 'done') {
-        await updateTask(task.id, { status: 'open', resolution: '' })
-      } else {
-        if ((task.recurrence_kind ?? 'none') !== 'none') {
-          const preview = nextCadenceSchedule(cadenceInputFromTask(task), today)
-          const message = [
-            `Następne zadanie: ${task.title}`,
-            formatCadenceSchedule(preview),
-            'Kontynuować?',
-          ].join('\n')
-          if (!window.confirm(message)) return
-        } else if (!window.confirm(`Oznaczyć zadanie „${task.title}” jako wykonane?`)) {
-          return
-        }
-        await updateTask(task.id, { status: 'done', resolution: 'completed' })
-      }
-    } catch (caught) {
-      notify(errorMessage(caught), { tone: 'error' })
-    }
-  }
-
   const renderTaskCard = (task: LocalTask) => {
     const dueDate = task.due_at ? localDateKey(task.due_at) : ''
     const dueState = dueStateFor(dueDate, task.status, today)
     const highlighted = task.id === highlightId
     const done = task.status === 'done'
+    const isEvent = (task.kind ?? 'task') === 'event'
+    const high = task.priority === 'high'
     const unavailable =
       view === 'cadence' && Boolean(task.available_from) && localDateKey(task.available_from) > today
     let rowSurface = ''
     if (done) rowSurface = 'bg-paper/50'
     if (highlighted) rowSurface = 'bg-accent-soft/60 ring-1 ring-inset ring-accent/25'
     if (unavailable) rowSurface += ' opacity-50'
-    let circleClass = 'border-muted/40 text-transparent'
-    if (done) circleClass = 'border-ok bg-ok text-white'
-    else if (task.status === 'in_progress') circleClass = 'border-accent text-accent'
-    let statusMark: ReactNode = null
-    if (done) statusMark = <Icon name="check" className="size-3" />
-    else if (task.status === 'in_progress') statusMark = <span className="size-2 rounded-full bg-accent" />
+    const kindLabel = isEvent ? 'Wydarzenie' : 'Zadanie'
+    const priorityLabel = high ? 'ważny priorytet' : 'standardowy priorytet'
+    let indicatorTone = high ? 'text-accent' : 'text-muted'
+    if (done) indicatorTone = high ? 'text-accent/60' : 'text-muted/60'
     return (
       <li
         key={task.id}
         data-highlighted={highlighted ? 'true' : undefined}
         className={`flex items-stretch transition ${rowSurface}`}
       >
-        {view !== 'deleted' ? (
-          <button
-            type="button"
-            onClick={() => {
-              void handleToggleDone(task)
-            }}
-            aria-label={done ? `Oznacz jako otwarte: ${task.title}` : `Oznacz jako zrobione: ${task.title}`}
-            title={done ? 'Oznacz jako otwarte' : 'Oznacz jako zrobione'}
-            className="grid min-h-12 w-12 shrink-0 place-items-center"
-          >
-            <span className={`grid size-5 place-items-center rounded-full border-2 transition ${circleClass}`}>
-              {statusMark}
-            </span>
-          </button>
-        ) : null}
         <button
           type="button"
           data-status={task.status}
           data-highlighted={highlighted ? 'true' : undefined}
           data-unavailable={unavailable ? 'true' : undefined}
           onClick={() => setSelectedId(task.id)}
-          className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left transition hover:text-accent md:px-3"
+          className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left transition hover:text-accent md:px-4"
         >
+          <span
+            data-list-indicator
+            data-kind={isEvent ? 'event' : 'task'}
+            data-priority={task.priority}
+            role="img"
+            aria-label={`${kindLabel}, ${priorityLabel}`}
+            title={`${kindLabel}, ${priorityLabel}`}
+            className={`grid size-5 shrink-0 place-items-center ${indicatorTone}`}
+          >
+            <Icon name={isEvent ? 'event' : 'task'} className="size-4" />
+          </span>
           <span
             className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${
               done ? 'text-muted line-through decoration-muted/70' : 'text-ink'
@@ -893,24 +872,15 @@ const App = () => {
           >
             {task.title}
           </span>
-          <span className="flex shrink-0 items-center gap-2 text-xs">
-            {(task.kind ?? 'task') === 'event' ? (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-warn">
-                <Icon name="event" className="size-3.5" />
-                Wydarzenie
-              </span>
-            ) : null}
-            {task.priority === 'high' ? (
-              <span aria-label="Ważny priorytet" title="Ważny priorytet" className="text-accent">
-                <Icon name="flag" className="size-3.5" />
-              </span>
-            ) : null}
-            {dueDate ? (
-              <span data-due={dueDate} title={dueDate} className={`text-xs ${dueStateClasses[dueState]}`}>
-                {shortDueLabel(dueDate, today)}
-              </span>
-            ) : null}
-          </span>
+          {dueDate ? (
+            <span
+              data-due={dueDate}
+              title={dueDate}
+              className={`shrink-0 text-xs ${dueStateClasses[dueState]}`}
+            >
+              {shortDueLabel(dueDate, today)}
+            </span>
+          ) : null}
         </button>
       </li>
     )

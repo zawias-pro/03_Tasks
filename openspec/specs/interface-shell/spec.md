@@ -51,7 +51,7 @@ On phones toasts SHALL sit above the floating Dodaj zadanie action and bottom na
 - **THEN** the toast is positioned fully above that action and the action remains unobstructed
 
 ### Requirement: Completed task styling
-A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, its completion circle SHALL be filled, and its row background SHALL be visually subdued compared with active tasks.
+A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, and its row background SHALL be visually subdued compared with active tasks.
 
 #### Scenario: Done task in a list
 - **WHEN** a task with status done is shown in Wszystkie, Today, Timeline or search results with Pokaż zrobione checked
@@ -62,23 +62,27 @@ A task with status done SHALL be rendered as struck through and muted in every t
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a completion circle on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru, a small flag icon for high priority and a star with Wydarzenie for events. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. The completion circle SHALL NOT mark a task done immediately: tapping it on an open task SHALL ask for confirmation first and only a confirmed action marks it done with resolution completed, while cancelling keeps the task open; tapping the circle of a done task SHALL reopen it. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
+Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru. The marker SHALL show the task kind with an icon (task or event) and the priority with colour (standard or high). Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
 
 #### Scenario: Open task with no metadata
 - **WHEN** an open task with no due date is shown in a list
-- **THEN** its row shows the completion circle and the title only, without metadata or a description preview
+- **THEN** its row shows the task/priority marker and the title only, without due metadata or a description preview
 
 #### Scenario: Task metadata is compact
 - **WHEN** a task is due today and has high priority
-- **THEN** its row shows Dziś on the right and a flag icon, without tag chips or a status word
+- **THEN** its row shows Dziś on the right and a high-priority marker colour, without tag chips or a status word
+
+#### Scenario: List marker shows kind and priority
+- **WHEN** a task is an event with high priority
+- **THEN** its row marker shows the event icon in the high-priority colour and has no completion circle
+
+#### Scenario: List marker does not complete the task
+- **WHEN** the user taps a task row or its marker in a list
+- **THEN** the task editor opens and the task stays open with no completion event and no cadence task
 
 #### Scenario: Task with many tags stays minimal
 - **WHEN** a task has five tags
 - **THEN** its list row shows only the title and due metadata, while all five tags appear in the detail view
-
-#### Scenario: Completion circle asks before marking done
-- **WHEN** the user taps the completion circle of an open task and cancels the confirmation
-- **THEN** the task stays open with no completion event and no cadence task
 
 #### Scenario: Phone rows are compact
 - **WHEN** an Inbox task with no metadata is shown at a phone width

@@ -21,7 +21,7 @@ A task SHALL support recurrence_kind none, after_completion, weekdays, day_of_mo
 - **THEN** the Powtarzanie row shows Co 7 dni po ukończeniu without expanding it
 
 ### Requirement: Completion confirmation and preview
-Before any task changes to done in the editor, the app SHALL open a completion confirmation with a resolution select and SHALL NOT save status done until the user confirms. For a recurring task with resolution completed it SHALL preview the next task title, Od, Deadline and Przypomnienie shifted by the recurrence; for won't_do or duplicate, or a non-recurring task, it SHALL state that no next task will be created. Cancelling SHALL leave the task with its previous status. Tapping the completion circle of any open task in a list SHALL first ask for confirmation before marking it done with resolution completed; for a recurring task that confirmation SHALL include the same next-task preview, and cancelling SHALL leave the task open.
+Before any task changes to done in the editor, the app SHALL open a completion confirmation with a resolution select and SHALL NOT save status done until the user confirms. For a recurring task with resolution completed it SHALL preview the next task title, Od, Deadline and Przypomnienie shifted by the recurrence; for won't_do or duplicate, or a non-recurring task, it SHALL state that no next task will be created. Cancelling SHALL leave the task with its previous status. Task lists SHALL NOT provide a direct completion control; tapping a list row opens the task editor.
 
 #### Scenario: Preview before completion
 - **WHEN** a user selects done for a recurring task with Od, Deadline and reminder
@@ -39,9 +39,9 @@ Before any task changes to done in the editor, the app SHALL open a completion c
 - **WHEN** the user chooses won't_do or duplicate in the completion confirmation
 - **THEN** the task becomes done with that resolution and the server creates no next task
 
-#### Scenario: Quick circle asks before completing any task
-- **WHEN** the user taps the completion circle of an open task in a list
-- **THEN** a confirmation appears first; for a recurring task it shows the next task title, Od, Deadline and reminder; cancelling leaves the task open and confirming marks it done with resolution completed
+#### Scenario: List has no direct completion control
+- **WHEN** the user taps an open task in a list
+- **THEN** the task editor opens with status open and no completion happens from the list
 
 ### Requirement: Cadence task on completion
 When a task changes to done with resolution completed and recurrence_kind other than none, the server SHALL create exactly one next task in the same workspace, copy its title, description, priority, tags, kind and recurrence configuration, set status open, resolution empty, inbox false and in_today false, and create a follows relation from the new task to the completed task. Idempotency SHALL be tracked by a cadence.created event for the source task, so a manual follows relation SHALL NOT block cadence and reopening and completing the source again SHALL NOT create a duplicate. A completion with resolution won't_do or duplicate, or with recurrence none, SHALL NOT create a next task.
