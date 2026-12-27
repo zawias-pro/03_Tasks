@@ -92,7 +92,11 @@ The interface SHALL show a tag list with a stable colour marker and a count of n
 - **THEN** the tag count reflects the tasks currently visible for that tag
 
 ### Requirement: Offline global search
-The interface SHALL provide search as a separate Szukaj view reachable from the desktop sidebar and the mobile menu instead of an always visible header field. The Szukaj view SHALL contain the search field, which searches offline across all non-deleted tasks in the workspace regardless of the previous view or tag filter, matching case-insensitively in the task title, description and tag names. While a query is active, done tasks SHALL be hidden unless the Pokaż zrobione option is checked. The view SHALL show a prompt before a query, a clear control when non-empty, say it searches all tasks, and show a no-match message when nothing matches. The keyboard shortcut / or Ctrl+K or Cmd+K SHALL open Szukaj and focus the field when focus is not in an editable field. The mobile top bar SHALL NOT contain a persistent search button.
+The interface SHALL provide search as a separate Szukaj view reachable from the desktop sidebar and the mobile menu instead of an always visible header field. The Szukaj view SHALL contain the search field, which searches offline across all non-deleted tasks in the workspace regardless of the previous view or tag filter, matching case-insensitively in the task title, description and tag names. The search field SHALL span the full available content width in its view on every screen size, including on a phone while the header shows a sync status label, so pending synchronization never narrows the search input. While a query is active, done tasks SHALL be hidden unless the Pokaż zrobione option is checked. The view SHALL show a prompt before a query, a clear control when non-empty, say it searches all tasks, and show a no-match message when nothing matches. The keyboard shortcut / or Ctrl+K or Cmd+K SHALL open Szukaj and focus the field when focus is not in an editable field. The mobile top bar SHALL NOT contain a persistent search button.
+
+#### Scenario: Pending sync does not narrow phone search
+- **WHEN** the user opens Szukaj on a phone while the header displays Do synchronizacji with a pending count
+- **THEN** the search field fills the available content width instead of being squeezed into the header
 
 #### Scenario: Search runs offline in its own view
 - **WHEN** the device is offline, the user opens Szukaj from the navigation and types a phrase from a task that is not in the previous view

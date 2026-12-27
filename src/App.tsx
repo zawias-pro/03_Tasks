@@ -182,6 +182,7 @@ const timelineDayLabel = (dateKey: string, todayKey: string, tomorrowKey: string
 }
 
 const bottomViewIds: View[] = ['inbox', 'today', 'timeline']
+const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'
 
 const pluralTasks = (count: number) => {
   const mod10 = count % 10
@@ -198,16 +199,20 @@ const syncLabelFor = (online: boolean, pending: number, syncMessage: string) => 
     if (pending > 0) return `Offline, ${pending} zmian czeka`
     return 'Offline'
   }
+  if (syncMessage) {
+    if (pending > 0) return `Błąd synchronizacji, ${pending} czeka`
+    return 'Błąd synchronizacji'
+  }
   if (pending > 0) return `Do synchronizacji: ${pending}`
-  return syncMessage || 'Zsynchronizowane'
+  return 'Zsynchronizowane'
 }
 
 type SyncState = 'synced' | 'pending' | 'error' | 'offline'
 
 const syncStateFor = (online: boolean, pending: number, syncMessage: string): SyncState => {
   if (!online) return 'offline'
-  if (pending > 0) return 'pending'
   if (syncMessage) return 'error'
+  if (pending > 0) return 'pending'
   return 'synced'
 }
 
@@ -419,9 +424,16 @@ const App = () => {
     const timer = window.setInterval(() => {
       void run()
     }, 60000)
+    const wake = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void run()
+    }
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('focus', wake)
     return () => {
       cancelled = true
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('focus', wake)
     }
   }, [workspaceId, online, pending])
 
@@ -868,18 +880,19 @@ const App = () => {
 
   return (
     <div className="flex min-h-dvh text-ink">
-      <aside className="sticky top-0 hidden h-dvh w-80 shrink-0 flex-col bg-forest text-cream md:flex">
-        <div className="px-5 pb-3 pt-5">
+      <aside className="sticky top-0 hidden h-dvh w-80 shrink-0 flex-col overflow-y-auto overscroll-contain bg-forest text-cream md:flex">
+        <div className="shrink-0 px-5 pb-3 pt-5">
           <div className="flex items-center gap-2.5">
             <span className="grid size-8 place-items-center rounded-xl bg-accent text-xs font-bold text-white">03</span>
             <div>
               <p className="text-sm font-semibold tracking-tight text-white">03_Tasks</p>
               <p className="text-[11px] text-sage">Zadania offline-first</p>
+              <p className="text-[10px] text-sage/70">Wersja {appVersion}</p>
             </div>
           </div>
         </div>
 
-        <nav className="space-y-0.5 px-3" aria-label="Widoki">
+        <nav className="shrink-0 space-y-0.5 px-3" aria-label="Widoki">
           {primaryTabs.map((tab) => {
             const active = view === tab.id && !selectedTagId
             return (
@@ -905,12 +918,12 @@ const App = () => {
           })}
         </nav>
 
-        <div className="mt-4 flex min-h-0 flex-1 flex-col px-3">
+        <div className="mt-4 flex min-h-48 flex-1 flex-col px-3">
           <div className="flex items-center justify-between px-3 pb-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sage">Tagi</span>
             <span className="text-[10px] text-sage/80">{orderedTags.length}</span>
           </div>
-          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1">
+          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
             {orderedTags.map((tag) => {
               const tone = tagTone(tag.name)
               const active = selectedTagId === tag.id
@@ -1011,8 +1024,8 @@ const App = () => {
             <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <span
                 data-sync-state={syncState}
-                title={syncLabel}
-                aria-label={syncLabel}
+                title={syncMessage || syncLabel}
+                aria-label={syncMessage || syncLabel}
                 className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/80 font-medium text-muted ${
                   syncNeedsAttention ? 'px-2.5 py-1 text-[11px]' : 'p-1.5'
                 }`}
@@ -1297,6 +1310,7 @@ const App = () => {
 
               <section className="rounded-2xl border border-line bg-paper/50 p-3">
                 <p className="truncate text-xs font-medium text-ink">{email}</p>
+                <p className="mt-0.5 text-[11px] text-muted">Wersja {appVersion}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {pushAvailable ? (
                     <button
@@ -1507,7 +1521,7 @@ const App = () => {
       </nav>
 
       {toast ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6 md:justify-end md:px-6">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9.75rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-6 md:justify-end md:px-6">
           <div
             role="status"
             aria-live="polite"

@@ -592,6 +592,13 @@ describe('03_Tasks E2E', () => {
     }
     cy.get('header h1').should('contain', 'Inbox')
     captureMobile(title)
+    cy.get('[data-toast="success"]').should('be.visible')
+    cy.get('[data-toast="success"]').then(($toast) => {
+      const toastRect = $toast[0].getBoundingClientRect()
+      cy.get('button[aria-label="Dodaj zadanie"]').should(($fab) => {
+        expect(toastRect.bottom).to.be.at.most($fab[0].getBoundingClientRect().top)
+      })
+    })
     cy.contains('button', title).should('have.attr', 'data-highlighted', 'true')
     cy.contains('button', title).should(($el) => {
       const rect = $el[0].getBoundingClientRect()
@@ -626,10 +633,14 @@ describe('03_Tasks E2E', () => {
     cy.get('header button[aria-label="Szukaj"]').should('not.exist')
     cy.get('input[placeholder="Szukaj zadań..."]').should('not.exist')
     cy.get('header button[aria-label="Menu"]').click()
+    cy.get('[data-testid="mobile-menu"]').contains(/Wersja \d+\.\d+\.\d+/).should('be.visible')
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Dostępne teraz').should('not.exist')
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Kadencje').should('be.visible')
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Szukaj').click()
     cy.get('input[placeholder="Szukaj zadań..."]').should('be.visible').type('test')
+    cy.get('input[placeholder="Szukaj zadań..."]').should(($input) => {
+      expect($input[0].getBoundingClientRect().width).to.be.at.least(330)
+    })
     cy.get('nav[aria-label="Nawigacja"]').contains('button', 'Today').click()
     cy.get('header h1').should('contain', 'Today')
     cy.get('input[placeholder="Szukaj zadań..."]').should('not.exist')
@@ -682,6 +693,21 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-detail-row="status"]').should('contain', 'Zrobione')
     cy.get('[data-detail-row="resolution"]').should('contain', 'Wykonane')
     closeEditor()
+  })
+
+  it('scrolls the sidebar on a short wide screen and shows the version', () => {
+    cy.viewport(844, 390)
+    login()
+    cy.get('aside').should('be.visible')
+    cy.get('aside').contains(/Wersja \d+\.\d+\.\d+/).should('be.visible')
+    cy.get('aside').then(($aside) => {
+      const el = $aside[0]
+      expect(el.scrollHeight).to.be.greaterThan(el.clientHeight)
+      el.scrollTop = el.scrollHeight
+      expect(el.scrollTop).to.be.greaterThan(0)
+    })
+    cy.get('aside').contains('button', 'Ustawienia').click()
+    cy.get('h1').filter(':visible').should('contain', 'Ustawienia')
   })
 
   it('manages bot tokens from settings', () => {

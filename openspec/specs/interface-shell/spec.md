@@ -6,7 +6,7 @@ Keep the task interface usable on desktop and phones, with tags visible as first
 ## Requirements
 
 ### Requirement: Desktop sidebar and mobile navigation
-On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the primary view navigation with counts for Inbox, Today, Kadencje, Timeline, Wszystkie and Szukaj, a flexible tag list with counts that takes the remaining vertical space, compact secondary controls for Usunięte and Ustawienia below the tags, and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and a compact menu control without a persistent search button, and the bottom bar SHALL expose Inbox, Today, Timeline, Tagi and Menu. The Menu sheet SHALL expose Kadencje, Wszystkie, Szukaj, Usunięte, Ustawienia, push and sign-out. Tapping Tagi SHALL open a tag sheet with a search field and all tags in the sheet's own scroll area.
+On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand with the visible app version, the primary view navigation with counts for Inbox, Today, Kadencje, Timeline, Wszystkie and Szukaj, a flexible tag list with counts that takes the remaining vertical space, compact secondary controls for Usunięte and Ustawienia below the tags, and the signed-in account area. The sidebar SHALL scroll vertically as a whole when its content exceeds the viewport height, such as on a short landscape phone or tablet at least 768 px wide, so tags, Usunięte, Ustawienia and account controls remain reachable. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and a compact menu control without a persistent search button, and the bottom bar SHALL expose Inbox, Today, Timeline, Tagi and Menu. The Menu sheet SHALL expose Kadencje, Wszystkie, Szukaj, Usunięte, Ustawienia, push, sign-out and the visible app version. Tapping Tagi SHALL open a tag sheet with a search field and all tags in the sheet's own scroll area.
 
 #### Scenario: Desktop has sidebar
 - **WHEN** the app is open at a desktop width
@@ -27,6 +27,28 @@ On screens at least 768 px wide the app SHALL show a persistent sidebar containi
 #### Scenario: Closing the phone editor keeps the view
 - **WHEN** the user closes a task editor with the close control on a phone
 - **THEN** the current view and bottom-bar selection stay unchanged and the closing tap does not activate another tab
+
+#### Scenario: Wide short viewport scrolls the sidebar
+- **WHEN** the app is open at 844 by 390 px or another short viewport at least 768 px wide
+- **THEN** the sidebar is scrollable from top to bottom and Usunięte, Ustawienia and account controls can be reached
+
+#### Scenario: Version is visible in sidebar and phone menu
+- **WHEN** the app is open
+- **THEN** the sidebar and the phone Menu sheet show Wersja with the running package version number
+
+### Requirement: Visible application version
+The running application SHALL display its version from package.json as Wersja X.Y.Z in the desktop sidebar and in the mobile menu, so the user can verify which deployed build is active.
+
+#### Scenario: Deployed version matches the release tag
+- **WHEN** the app bundle is built for a release
+- **THEN** the displayed version matches the package.json version used for that release
+
+### Requirement: Toast placement
+On phones toasts SHALL sit above the floating Dodaj zadanie action and bottom navigation so they never cover the add button. On desktop toasts SHALL remain anchored to the bottom right.
+
+#### Scenario: Phone toast does not cover the add button
+- **WHEN** a toast appears on a phone while the floating Dodaj zadanie action is visible in Inbox
+- **THEN** the toast is positioned fully above that action and the action remains unobstructed
 
 ### Requirement: Completed task styling
 A task with status done SHALL be rendered as struck through and muted in every task list: its title SHALL use line-through and muted text, its completion circle SHALL be filled, and its row background SHALL be visually subdued compared with active tasks.

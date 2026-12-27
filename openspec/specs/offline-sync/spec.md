@@ -35,11 +35,19 @@ Every local create, update and delete SHALL be queued in the Dexie outbox with i
 - **THEN** the server returns the existing record instead of failing and the outbox completes
 
 ### Requirement: Sync status
-The interface SHALL show whether the app is offline, has pending changes, is syncing or is synchronised, and SHALL show the number of pending changes when offline with queued edits. Sync SHALL run on start, when connectivity returns, on the periodic timer and after local changes while online.
+The interface SHALL show whether the app is offline, has pending changes, is syncing or is synchronised, and SHALL show the number of pending changes when offline with queued edits. A failed sync SHALL be shown as Błąd synchronizacji with the pending count when edits remain queued, instead of looking like a normal pending state, and the error detail SHALL be available in the status title and accessible label. Sync SHALL run on start, when connectivity returns, when the app becomes visible or focused again, on the periodic timer and after local changes while online.
 
 #### Scenario: Offline pending status
 - **WHEN** the browser reports offline while the outbox holds edits
 - **THEN** the status reads Offline with the pending change count
+
+#### Scenario: Failed sync with pending edits is visible
+- **WHEN** an online sync attempt fails while queued edits remain
+- **THEN** the status shows Błąd synchronizacji with the pending count and exposes the error detail
+
+#### Scenario: Returning to the app retries sync
+- **WHEN** the installed PWA becomes visible or focused and the network is online with queued edits
+- **THEN** synchronization starts immediately instead of waiting for the next periodic timer
 
 #### Scenario: Sync completes
 - **WHEN** a successful sync drains the outbox and the connection is online

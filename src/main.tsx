@@ -5,7 +5,19 @@ import './index.css'
 import { App } from './App.tsx'
 
 if (import.meta.env.PROD) {
-  registerSW({ immediate: true })
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, registration) {
+      if (!registration) return
+      const update = () => {
+        if (document.visibilityState === 'visible' && navigator.onLine) {
+          void registration.update().catch(() => {})
+        }
+      }
+      window.setInterval(update, 60000)
+      document.addEventListener('visibilitychange', update)
+    },
+  })
 }
 
 createRoot(document.getElementById('root')!).render(
