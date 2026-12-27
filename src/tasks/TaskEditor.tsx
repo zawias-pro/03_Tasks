@@ -16,6 +16,7 @@ import type {
 } from '../model.ts'
 import { statusDot, statusLabel, tagTone } from '../ui.ts'
 import { formatCadenceSchedule, nextCadenceSchedule } from './cadence.ts'
+import { DatePicker } from './DatePicker.tsx'
 import { relationChoices } from './relationKinds.ts'
 
 type Props = {
@@ -870,7 +871,11 @@ const TaskEditor = ({
   else if (draft.reminderAt) reminderRepeatLabel = '30 min'
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[2px] md:p-3" role="dialog" aria-modal="true">
+    <div
+      className="fixed inset-0 z-50 flex justify-end overscroll-contain bg-ink/40 backdrop-blur-[2px] md:p-3"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-panel text-ink shadow-2xl md:h-full md:w-[min(700px,100%)] md:rounded-3xl">
         {isDeleted ? (
           <>
@@ -929,7 +934,7 @@ const TaskEditor = ({
               </span>
             </header>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
               <div className="space-y-5">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2" data-testid="task-tags">
@@ -1117,99 +1122,49 @@ const TaskEditor = ({
                       'availableFrom',
                       'Od',
                       draft.availableFrom || 'Brak',
-                      <>
-                        <input
-                          id="task-available-from"
-                          type="date"
-                          aria-label="Od"
-                          value={draft.availableFrom}
-                          onChange={(event) =>
-                            updateDraft((current) => ({ ...current, availableFrom: event.target.value }))
-                          }
-                          className={`${inlineFieldClass} max-w-[190px]`}
-                        />
-                        {draft.availableFrom ? (
-                          <button
-                            type="button"
-                            aria-label="Wyczyść od"
-                            title="Wyczyść od"
-                            onClick={() => {
-                              updateDraft((current) => ({ ...current, availableFrom: '' }))
-                              setEditingField(null)
-                            }}
-                            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted transition hover:border-ink/20 hover:text-ink"
-                          >
-                            <CloseIcon className="size-4" />
-                          </button>
-                        ) : null}
-                      </>,
+                      <DatePicker
+                        id="task-available-from"
+                        ariaLabel="Od"
+                        value={draft.availableFrom}
+                        kind="date"
+                        clearLabel="Wyczyść od"
+                        onChange={(value) => updateDraft((current) => ({ ...current, availableFrom: value }))}
+                        onDone={() => setEditingField(null)}
+                      />,
                     )}
                     {editRow(
                       'dueAt',
                       'Deadline',
                       draft.dueAt || 'Brak',
-                      <>
-                        <input
-                          id="task-due-at"
-                          type="date"
-                          aria-label="Deadline"
-                          value={draft.dueAt}
-                          onChange={(event) =>
-                            updateDraft((current) => ({ ...current, dueAt: event.target.value }))
-                          }
-                          className={`${inlineFieldClass} max-w-[190px]`}
-                        />
-                        {draft.dueAt ? (
-                          <button
-                            type="button"
-                            aria-label="Wyczyść deadline"
-                            title="Wyczyść deadline"
-                            onClick={() => {
-                              updateDraft((current) => ({ ...current, dueAt: '' }))
-                              setEditingField(null)
-                            }}
-                            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted transition hover:border-ink/20 hover:text-ink"
-                          >
-                            <CloseIcon className="size-4" />
-                          </button>
-                        ) : null}
-                      </>,
+                      <DatePicker
+                        id="task-due-at"
+                        ariaLabel="Deadline"
+                        value={draft.dueAt}
+                        kind="date"
+                        clearLabel="Wyczyść deadline"
+                        onChange={(value) => updateDraft((current) => ({ ...current, dueAt: value }))}
+                        onDone={() => setEditingField(null)}
+                      />,
                     )}
                     {editRow(
                       'reminderAt',
                       'Przypomnienie',
                       draft.reminderAt ? draft.reminderAt.replace('T', ' ') : 'Brak',
-                      <>
-                        <input
-                          id="task-reminder-at"
-                          type="datetime-local"
-                          aria-label="Przypomnienie"
-                          value={draft.reminderAt}
-                          onChange={(event) => {
-                            const value = event.target.value
-                            updateDraft((current) => ({
-                              ...current,
-                              reminderAt: value,
-                              reminderRepeat: value ? current.reminderRepeat || '30' : '',
-                            }))
-                          }}
-                          className={`${inlineFieldClass} max-w-[200px]`}
-                        />
-                        {draft.reminderAt ? (
-                          <button
-                            type="button"
-                            aria-label="Wyczyść przypomnienie"
-                            title="Wyczyść przypomnienie"
-                            onClick={() => {
-                              updateDraft((current) => ({ ...current, reminderAt: '', reminderRepeat: '' }))
-                              setEditingField(null)
-                            }}
-                            className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted transition hover:border-ink/20 hover:text-ink"
-                          >
-                            <CloseIcon className="size-4" />
-                          </button>
-                        ) : null}
-                      </>,
+                      <DatePicker
+                        id="task-reminder-at"
+                        ariaLabel="Przypomnienie"
+                        value={draft.reminderAt}
+                        kind="datetime"
+                        clearLabel="Wyczyść przypomnienie"
+                        onChange={(value) =>
+                          updateDraft((current) => ({
+                            ...current,
+                            reminderAt: value,
+                            reminderRepeat: value ? current.reminderRepeat || '30' : '',
+                          }))
+                        }
+                        onDone={() => setEditingField(null)}
+                      />,
                     )}
                     {editRow(
                       'reminderRepeat',

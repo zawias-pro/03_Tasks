@@ -1,0 +1,55 @@
+.rdp-root {
+  --rdp-accent-color: var(--color-accent);
+  --rdp-accent-background-color: var(--color-accent-soft);
+  --rdp-day-height: 36px;
+  --rdp-day-width: 36px;
+  --rdp-day_button-border-radius: 10px;
+  --rdp-day_button-height: 34px;
+  --rdp-day_button-width: 34px;
+  --rdp-nav_button-height: 2rem;
+  --rdp-nav_button-width: 2rem;
+  --rdp-nav-height: 2.5rem;
+  --rdp-months-gap: 0;
+  --rdp-outside-opacity: 0.4;
+  --rdp-today-color: var(--color-accent);
+  font-size: 0.8125rem;
+}
+
+.rdp-root .rdp-month_caption {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.rdp-root .rdp-selected {
+  font-size: inherit;
+}
+
+.rdp-root .rdp-selected .rdp-day_button {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: white;
+}
+
+.rdp-root .rdp-day_button:hover {
+  background: var(--color-accent-soft);
+}
+
+.rdp-root .rdp-selected .rdp-day_button:hover {
+  background: var(--color-accent-hover);
+}
+
+.rdp-root .rdp-today:not(.rdp-selected) .rdp-day_button {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.rdp-root .rdp-weekday {
+  color: var(--color-muted);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+}
+
+.rdp-root .rdp-chevron {
+  fill: var(--color-muted);
+}

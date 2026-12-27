@@ -62,7 +62,7 @@ A task with status done SHALL be rendered as struck through and muted in every t
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru. The marker SHALL show the task kind with an icon (task or event) and the priority with colour (standard or high). Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
+Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru. The marker SHALL show the task kind with a distinct icon (a calendar for events and a separate task icon for tasks) and the priority with colour (standard or high). Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
 
 #### Scenario: Open task with no metadata
 - **WHEN** an open task with no due date is shown in a list
@@ -136,8 +136,19 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **WHEN** the interface renders labels, metadata, comments or history
 - **THEN** no user-visible string contains U+00B7
 
+### Requirement: Background scroll lock
+While the task editor panel or a phone sheet is open, the page behind SHALL NOT scroll; only the open panel or sheet content SHALL scroll, and closing it SHALL restore the previous page scroll position.
+
+#### Scenario: Editor blocks background scroll
+- **WHEN** the task editor is open over a scrolled task list
+- **THEN** the list behind does not scroll and the editor content scrolls independently
+
+#### Scenario: Closing restores the page
+- **WHEN** the task editor or a phone sheet closes
+- **THEN** background scrolling and the previous scroll position are restored
+
 ### Requirement: Task editor panel
-Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, kind, Today and W Inboxie controls, a Terminy i przypomnienia section with Od, Deadline, Przypomnienie and Powtarzaj co (min) rows, a Kadencja section, relations, follow-up, comments and history. No form SHALL be visible when the panel first opens: attribute edit controls, short text inputs, the relation builder, the follow-up form and the comment form SHALL appear only after the user activates their read row or an explicit add button, and the tag selector opens only after activating the add-tag control. Activating an attribute row SHALL replace its right-side value with the edit control in place instead of adding a separate edit field below the row; only recurrence parameter controls may appear beneath the Powtarzanie row for the selected cadence kind. The Escape key SHALL close the task editor panel, flushing any pending text save first and keeping the relation-draft confirmation. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń visible while the content scrolls; the footer SHALL NOT contain a Gotowe button. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Od and Deadline SHALL be date-only inputs without time, while Przypomnienie remains a datetime input. Setting a reminder SHALL default Powtarzaj co (min) to 30, and clearing the reminder SHALL clear both its repeat and stored send state. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
+Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, kind, Today and W Inboxie controls, a Terminy i przypomnienia section with Od, Deadline, Przypomnienie and Powtarzaj co (min) rows, a Kadencja section, relations, follow-up, comments and history. No form SHALL be visible when the panel first opens: attribute edit controls, short text inputs, the relation builder, the follow-up form and the comment form SHALL appear only after the user activates their read row or an explicit add button, and the tag selector opens only after activating the add-tag control. Activating an attribute row SHALL replace its right-side value with the edit control in place instead of adding a separate edit field below the row; only recurrence parameter controls may appear beneath the Powtarzanie row for the selected cadence kind. The Escape key SHALL close the task editor panel, flushing any pending text save first and keeping the relation-draft confirmation; when the date picker popover is open, Escape SHALL close only the popover first. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń visible while the content scrolls; the footer SHALL NOT contain a Gotowe button. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Od, Deadline and Przypomnienie SHALL use a custom calendar popover with Polish locale instead of the browser native date picker: Od and Deadline select a date only, while Przypomnienie combines a calendar day with hour and minute selects. Setting a reminder SHALL default Powtarzaj co (min) to 30, and clearing the reminder SHALL clear both its repeat and stored send state. Date controls and the calendar popover SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
 
 The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox flag is true, so checking it keeps the task in Inbox and unchecking moves it out. The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected tags SHALL show as coloured pills in the detail view.
 
@@ -175,7 +186,15 @@ The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox fl
 
 #### Scenario: Date controls fit the phone sheet
 - **WHEN** the user opens the Deadline row on a narrow phone
-- **THEN** the date input stays inside the editor width without horizontal overflow
+- **THEN** the date trigger and calendar popover stay inside the editor width without horizontal overflow
+
+#### Scenario: Custom calendar selects a date
+- **WHEN** the user activates the Deadline row and picks a day in the calendar popover
+- **THEN** the row saves that local date, closes the popover and returns to its read value without using the browser native date picker
+
+#### Scenario: Reminder combines date and time
+- **WHEN** the user activates Przypomnienie, picks a day and chooses hour and minute
+- **THEN** the reminder saves that local date and time, defaults Powtarzaj co (min) to 30 and shows the date and time in the row
 
 #### Scenario: Clear a due date
 - **WHEN** a task has a due date and the user activates its clear deadline control

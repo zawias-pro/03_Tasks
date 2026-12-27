@@ -74,10 +74,32 @@ describe('03_Tasks E2E', () => {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
   }
 
-  const setDateInput = (input, value) => {
-    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
-    setter.call(input, value)
-    input.dispatchEvent(new Event('input', { bubbles: true }))
+  const pickDay = (dateKey) => {
+    const target = new Date(`${dateKey}T00:00:00`)
+    const today = new Date()
+    const months = (target.getFullYear() - today.getFullYear()) * 12 + target.getMonth() - today.getMonth()
+    const popover = '[data-testid="date-picker-popover"]'
+    cy.get(popover).should('be.visible')
+    for (let index = 0; index < Math.abs(months); index += 1) {
+      cy.get(`${popover} ${months > 0 ? '.rdp-button_next' : '.rdp-button_previous'}`).click()
+    }
+    cy.get(`${popover} [data-day="${dateKey}"] button`).click()
+  }
+
+  const setDateField = (field, dateKey) => {
+    openField(field)
+    pickDay(dateKey)
+    cy.get('[data-testid="date-picker-popover"]').should('not.exist')
+  }
+
+  const setReminder = (dateKey, hour = '09', minute = '00') => {
+    openField('reminderAt')
+    pickDay(dateKey)
+    const popover = '[data-testid="date-picker-popover"]'
+    cy.get(`${popover} select[aria-label="Godzina"]`).select(hour)
+    cy.get(`${popover} select[aria-label="Minuta"]`).select(minute)
+    cy.get(popover).contains('button', 'Gotowe').click()
+    cy.get(popover).should('not.exist')
   }
 
   it('capture, edit, tags, comments, follow-up, history, delete and restore', () => {
@@ -216,18 +238,9 @@ describe('03_Tasks E2E', () => {
     capture(title)
     waitSynced()
     openTask(title)
-    openField('availableFrom')
-    cy.get('#task-available-from').then(($el) => {
-      setDateInput($el[0], localDateKey(0))
-    })
-    openField('dueAt')
-    cy.get('#task-due-at').then(($el) => {
-      setDateInput($el[0], localDateKey(2))
-    })
-    openField('reminderAt')
-    cy.get('#task-reminder-at').then(($el) => {
-      setDateInput($el[0], `${localDateKey(0)}T09:00`)
-    })
+    setDateField('availableFrom', localDateKey(0))
+    setDateField('dueAt', localDateKey(2))
+    setReminder(localDateKey(0), '09', '00')
     cy.get('[data-detail-row="reminderRepeat"]').should('contain', '30 min')
     openField('cadence')
     cy.get('select[aria-label="Kadencja"]').select('after_completion')
@@ -298,9 +311,11 @@ describe('03_Tasks E2E', () => {
     capture(title)
     openTask(title)
     openField('dueAt')
-    cy.get('#task-due-at').should('have.attr', 'type', 'date').then(($el) => {
-      setDateInput($el[0], '2026-12-31')
-    })
+    cy.get('#task-due-at').should('have.attr', 'type', 'button')
+    cy.get('[data-testid="date-picker-popover"]').should('be.visible')
+    cy.get('[data-testid="date-picker-popover"] .rdp-root').should('exist')
+    pickDay('2026-12-31')
+    cy.get('[data-testid="date-picker-popover"]').should('not.exist')
     closeEditor()
     cy.contains('button', title).find('[data-due="2026-12-31"]').should('exist')
     waitSynced()
@@ -313,6 +328,9 @@ describe('03_Tasks E2E', () => {
     login()
     capture(title)
     openTask(title)
+    cy.get('body').should(($body) => {
+      expect($body[0].style.position).to.equal('fixed')
+    })
     openField('kind')
     cy.get('[data-detail-row="kind"] select[aria-label="Typ"]').should('be.visible')
     cy.get('[data-detail-row="kind"] button').should('not.exist')
@@ -324,6 +342,9 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-detail-row="priority"]').should('contain', 'Wysoki')
     cy.window().trigger('keydown', { key: 'Escape' })
     cy.get('[role="dialog"]').should('not.exist')
+    cy.get('body').should(($body) => {
+      expect($body[0].style.position).not.to.equal('fixed')
+    })
     cy.contains('button', title).find('[data-list-indicator]').should('have.attr', 'data-priority', 'high')
     waitSynced()
   })
@@ -505,10 +526,7 @@ describe('03_Tasks E2E', () => {
     openTask(title)
     openField('kind')
     cy.get('select[aria-label="Typ"]').select('event')
-    openField('dueAt')
-    cy.get('#task-due-at').then(($el) => {
-      setDateInput($el[0], localDateKey(0))
-    })
+    setDateField('dueAt', localDateKey(0))
     revealCommentForm()
     cy.get('input[placeholder="Dodaj komentarz..."]').type('komentarz wydarzenia')
     cy.get('[role="dialog"]').contains('button', /^Dodaj$/).click()
@@ -549,10 +567,7 @@ describe('03_Tasks E2E', () => {
     for (const [title, date] of dueDates) {
       capture(title)
       openTask(title)
-      openField('dueAt')
-      cy.get('#task-due-at').then(($el) => {
-        setDateInput($el[0], date)
-      })
+      setDateField('dueAt', date)
       closeEditor()
     }
     cy.contains('button', 'Timeline').click()
@@ -646,14 +661,13 @@ describe('03_Tasks E2E', () => {
     cy.get('header h1').should('contain', 'Inbox')
     openTask(title)
     openField('dueAt')
-    cy.get('#task-due-at').should('have.attr', 'type', 'date').then(($el) => {
-      setDateInput($el[0], localDateKey(0))
-    })
     cy.get('#task-due-at').should(($el) => {
       const rect = $el[0].getBoundingClientRect()
       expect(rect.left).to.be.at.least(0)
       expect(rect.right).to.be.at.most(390)
     })
+    pickDay(localDateKey(0))
+    openField('dueAt')
     cy.get('[role="dialog"] button[aria-label="Wyczyść deadline"]').should('be.visible').click()
     cy.get('[data-detail-row="dueAt"]').should('contain', 'Brak')
     cy.get('[role="dialog"] button[aria-label="Zamknij"]').click()

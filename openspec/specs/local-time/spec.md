@@ -21,15 +21,15 @@ PocketBase timestamps, task due_at, reminder_at, reminder_snoozed_until, recurre
 - **THEN** the next reminder is stored as the UTC instant of 09:00 local summer time and the editor shows 09:00
 
 ### Requirement: Local display and input
-The app SHALL display due_at and available_from as local calendar dates without time and edit them with date-only inputs labeled Deadline and Od. Reminder inputs SHALL remain datetime-local inputs containing local wall-clock time. Comments and activity history SHALL use local time where they show a time, while Od and Deadline changes in history SHALL show only the local date. A server UTC timestamp SHALL be converted to local date or time before rendering; the app SHALL NOT render raw UTC clock time or a UTC-derived calendar day for a local user.
+The app SHALL display due_at and available_from as local calendar dates without time and edit them with date-only calendar pickers labeled Deadline and Od. Reminder editing SHALL combine the calendar date with hour and minute selects containing local wall-clock time. Comments and activity history SHALL use local time where they show a time, while Od and Deadline changes in history SHALL show only the local date. A server UTC timestamp SHALL be converted to local date or time before rendering; the app SHALL NOT render raw UTC clock time or a UTC-derived calendar day for a local user.
 
 #### Scenario: Due date uses local day
 - **WHEN** a task due_at is 2026-12-30T23:00:00.000Z and the browser is in Europe/Warsaw
 - **THEN** the task card shows 2026-12-31 and not 2026-12-30
 
-#### Scenario: Due date input has no time
+#### Scenario: Due date picker has no time
 - **WHEN** the user opens a task whose due_at is 2026-12-30T23:00:00.000Z in Europe/Warsaw
-- **THEN** the Deadline field is a date input with value 2026-12-31 and no hour control
+- **THEN** the Deadline row shows 2026-12-31 and its calendar picker offers no hour control
 
 #### Scenario: History shows local due date
 - **WHEN** the task due date was changed to the local date 2026-12-31

@@ -117,11 +117,16 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M5 5c3-2 5 2 9 0v8c-4 2-6-2-9 0" />
     </>
   ),
-  event: <path d="M12 3l2.2 5.2L20 9l-4.1 3.9L17 19l-5-3-5 3 1.1-6.1L4 9l5.8-.8L12 3z" />,
+  event: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M8 3.5v3M16 3.5v3M3.5 10h17" />
+    </>
+  ),
   task: (
     <>
-      <path d="M9 6h11M9 12h11M9 18h11" />
-      <path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17" />
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M8.5 12.2l2.3 2.3 4.7-4.8" />
     </>
   ),
   tags: (
@@ -198,6 +203,35 @@ const initialViewportBox = (): VisualViewportBox => {
     height: window.visualViewport?.height ?? window.innerHeight,
     offsetTop: window.visualViewport?.offsetTop ?? 0,
   }
+}
+
+const useBodyScrollLock = (locked: boolean) => {
+  useEffect(() => {
+    if (!locked) return
+    const body = document.body
+    const html = document.documentElement
+    const scrollY = window.scrollY
+    const previous = {
+      bodyOverflow: body.style.overflow,
+      htmlOverflow: html.style.overflow,
+      bodyPosition: body.style.position,
+      bodyTop: body.style.top,
+      bodyWidth: body.style.width,
+    }
+    html.style.overflow = 'hidden'
+    body.style.overflow = 'hidden'
+    body.style.position = 'fixed'
+    body.style.top = `-${scrollY}px`
+    body.style.width = '100%'
+    return () => {
+      html.style.overflow = previous.htmlOverflow
+      body.style.overflow = previous.bodyOverflow
+      body.style.position = previous.bodyPosition
+      body.style.top = previous.bodyTop
+      body.style.width = previous.bodyWidth
+      window.scrollTo(0, scrollY)
+    }
+  }, [locked])
 }
 
 const useVisualViewport = () => {
@@ -372,6 +406,7 @@ const App = () => {
   }, [workspaceId])
   const events = eventRows?.events ?? []
   const selected = tasks.find((task) => task.id === selectedId) ?? null
+  useBodyScrollLock(Boolean(selected || menuOpen || tagsOpen || captureOpen))
 
   useEffect(() => {
     const boot = async () => {
@@ -863,7 +898,7 @@ const App = () => {
             title={`${kindLabel}, ${priorityLabel}`}
             className={`grid size-5 shrink-0 place-items-center ${indicatorTone}`}
           >
-            <Icon name={isEvent ? 'event' : 'task'} className="size-4" />
+            <Icon name={isEvent ? 'event' : 'task'} className="size-[18px]" />
           </span>
           <span
             className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${
