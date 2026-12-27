@@ -291,6 +291,12 @@ describe('03_Tasks E2E', () => {
       expect(stub.firstCall.args[0]).to.contain(`Od: ${nextStart}`)
     })
     cy.get('button[data-status="open"]').filter(`:contains("${title}")`).should('have.length', 1)
+    waitSynced()
+    cy.reload()
+    cy.get('header').should('be.visible')
+    waitSynced()
+    cy.wait(1200)
+    cy.get('[data-toast="success"]').should('not.exist')
   })
 
   it('edits and displays date times in local time', () => {

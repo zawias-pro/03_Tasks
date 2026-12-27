@@ -184,6 +184,38 @@ const timelineDayLabel = (dateKey: string, todayKey: string, tomorrowKey: string
 const bottomViewIds: View[] = ['inbox', 'today', 'timeline']
 const appVersion = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'
 
+type VisualViewportBox = { height: number; offsetTop: number }
+
+const initialViewportBox = (): VisualViewportBox => {
+  if (typeof window === 'undefined') return { height: 0, offsetTop: 0 }
+  return {
+    height: window.visualViewport?.height ?? window.innerHeight,
+    offsetTop: window.visualViewport?.offsetTop ?? 0,
+  }
+}
+
+const useVisualViewport = () => {
+  const [box, setBox] = useState<VisualViewportBox>(initialViewportBox)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const update = () => {
+      setBox({
+        height: viewport?.height ?? window.innerHeight,
+        offsetTop: viewport?.offsetTop ?? 0,
+      })
+    }
+    viewport?.addEventListener('resize', update)
+    viewport?.addEventListener('scroll', update)
+    window.addEventListener('resize', update)
+    return () => {
+      viewport?.removeEventListener('resize', update)
+      viewport?.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [])
+  return box
+}
+
 const pluralTasks = (count: number) => {
   const mod10 = count % 10
   const mod100 = count % 100
@@ -298,6 +330,7 @@ const App = () => {
   const [pushBusy, setPushBusy] = useState(false)
   const [navLocked, setNavLocked] = useState(false)
   const [toast, setToast] = useState<ToastMessage | null>(null)
+  const viewportBox = useVisualViewport()
   const searchRef = useRef<HTMLInputElement>(null)
   const toastCounter = useRef(0)
   const navUnlockTimer = useRef<number | null>(null)
@@ -325,10 +358,13 @@ const App = () => {
     return db.comments.where('workspace').equals(workspaceId).toArray()
   }, [workspaceId]) ?? []
   const eventRows = useLiveQuery(async () => {
-    if (!workspaceId) return []
-    return db.events.where('workspace').equals(workspaceId).toArray()
+    if (!workspaceId) return { workspaceId: '', events: [] as LocalEvent[] }
+    return {
+      workspaceId,
+      events: await db.events.where('workspace').equals(workspaceId).toArray(),
+    }
   }, [workspaceId])
-  const events = eventRows ?? []
+  const events = eventRows?.events ?? []
   const selected = tasks.find((task) => task.id === selectedId) ?? null
 
   useEffect(() => {
@@ -486,8 +522,10 @@ const App = () => {
   }
 
   useEffect(() => {
-    if (!workspaceId || eventRows === undefined) return
-    const cadenceEvents = eventRows.filter((event) => event.action === 'cadence.created' && event.entity === 'tasks')
+    if (!workspaceId || !eventRows || eventRows.workspaceId !== workspaceId) return
+    const cadenceEvents = eventRows.events.filter(
+      (event) => event.action === 'cadence.created' && event.entity === 'tasks',
+    )
     if (cadenceSeededWorkspace.current !== workspaceId) {
       cadenceSeededWorkspace.current = workspaceId
       cadenceAnnouncedEvents.current = new Set(cadenceEvents.map((event) => event.id))
@@ -1351,14 +1389,18 @@ const App = () => {
       ) : null}
 
       {tagsOpen ? (
-        <div className="fixed inset-0 z-40 md:hidden" data-testid="mobile-tags">
+        <div
+          className="fixed inset-x-0 z-40 md:hidden"
+          data-testid="mobile-tags"
+          style={{ top: viewportBox.offsetTop, height: viewportBox.height }}
+        >
           <button
             type="button"
             aria-label="Zamknij tagi"
             onClick={() => setTagsOpen(false)}
             className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
           />
-          <div className="absolute inset-x-0 bottom-0 flex max-h-[92dvh] flex-col rounded-t-3xl border-t border-line bg-panel px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
+          <div className="absolute inset-x-0 bottom-0 flex max-h-[92%] flex-col rounded-t-3xl border-t border-line bg-panel px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
             <div className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-line" />
             <div className="mb-3 flex shrink-0 items-center justify-between">
               <h2 className="text-base font-semibold">Tagi {orderedTags.length > 0 ? `(${orderedTags.length})` : ''}</h2>
@@ -1408,14 +1450,21 @@ const App = () => {
       ) : null}
 
       {captureOpen ? (
-        <div className="fixed inset-0 z-40 md:hidden" data-testid="mobile-capture" role="dialog" aria-modal="true" aria-label="Nowe zadanie">
+        <div
+          className="fixed inset-x-0 z-40 md:hidden"
+          data-testid="mobile-capture"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nowe zadanie"
+          style={{ top: viewportBox.offsetTop, height: viewportBox.height }}
+        >
           <button
             type="button"
             aria-label="Zamknij dodawanie"
             onClick={() => setCaptureOpen(false)}
             className="absolute inset-0 bg-ink/40 backdrop-blur-[2px]"
           />
-          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl border-t border-line bg-panel px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
+          <div className="absolute inset-x-0 bottom-0 max-h-full overflow-y-auto rounded-t-3xl border-t border-line bg-panel px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3 shadow-2xl">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <form onSubmit={handleCapture} className="flex items-center gap-2 rounded-2xl border border-line bg-paper p-1">
               <input

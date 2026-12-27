@@ -99,6 +99,13 @@ Every successful write operation SHALL show a short confirmation toast: Dodano z
 - **WHEN** the user edits a task attribute and closes the editor
 - **THEN** the change is stored without a Zapisano zmiany toast and the editor header shows the save state
 
+### Requirement: Mobile sheet viewport
+On phones, bottom sheets that contain text inputs, including task capture and the tag sheet, SHALL be positioned and sized against the visual viewport so the sheet and its backdrop cover the area up to the on-screen keyboard. The task list or page behind SHALL NOT show through between the sheet input and the keyboard.
+
+#### Scenario: Capture sheet stays attached to the keyboard
+- **WHEN** the capture sheet is open on a phone and the on-screen keyboard appears or resizes the visual viewport
+- **THEN** the sheet bottom and backdrop follow the visual viewport edge at the keyboard without a gap exposing the task list
+
 ### Requirement: Phone quick capture
 The inline capture form SHALL be shown only in the Inbox view and SHALL be hidden in other views, because capture always creates a task in Inbox. On phones the inline capture row SHALL be hidden and a floating Dodaj zadanie action SHALL be shown only in the Inbox view to open a bottom capture sheet. Saving a non-empty title SHALL always create the task in Inbox, close the sheet, clear any search and tag filter, switch to Inbox, highlight the new task briefly and place it first under the default created-descending sort. Desktop SHALL show the inline capture row only in the Inbox view; a successful capture there SHALL also switch to Inbox and highlight the new task.
 

@@ -73,7 +73,11 @@ The next Od SHALL be computed in the Europe/Warsaw local calendar: after_complet
 - **THEN** no second cadence task is created and only one cadence.created event exists for the source
 
 ### Requirement: Cadence result and audit
-The server SHALL append a system-attributed cadence.created event on the source task whose after_json contains next_task_id, title, available_from, due_at, reminder_at, reminder_repeat_minutes and recurrence_kind. It SHALL also append system-attributed tasks.create and task_relations.create events for the generated task and follows relation. After the cadence event reaches the synced local store, the app SHALL show a success toast with the next task title, Od, Deadline and reminder and an Otwórz action for the new task, and the source task history SHALL show Utworzono następne zadanie (kadencja) with the same details. Historical cadence events already present when the app loads SHALL NOT produce a toast.
+The server SHALL append a system-attributed cadence.created event on the source task whose after_json contains next_task_id, title, available_from, due_at, reminder_at, reminder_repeat_minutes and recurrence_kind. It SHALL also append system-attributed tasks.create and task_relations.create events for the generated task and follows relation. After the cadence event reaches the synced local store, the app SHALL show a success toast with the next task title, Od, Deadline and reminder and an Otwórz action for the new task, and the source task history SHALL show Utworzono następne zadanie (kadencja) with the same details. Historical cadence events already present when the app loads SHALL NOT produce a toast, including after reloading or reopening the installed app with cadence events already in the local store.
+
+#### Scenario: Old cadence events stay silent after reload
+- **WHEN** the app is reloaded or reopened with cadence.created events already saved in the local store
+- **THEN** it waits for the local history to load before marking those events as seen and shows no cadence toast for them
 
 #### Scenario: Cadence event is recorded
 - **WHEN** the server creates a next cadence task
