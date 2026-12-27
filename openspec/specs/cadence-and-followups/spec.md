@@ -6,7 +6,7 @@ Create the next task automatically after completing repeated work with an explic
 ## Requirements
 
 ### Requirement: Recurrence configuration
-A task SHALL support recurrence_kind none, after_completion, weekdays, day_of_month or yearly. After_completion SHALL carry a positive interval in days; weekdays SHALL carry a non-empty list of weekday codes; day_of_month SHALL carry a day from 1 to 31; yearly SHALL carry an MM-DD anchor. The default SHALL be none with empty parameters. Recurrence SHALL be independent of Od, Deadline and Przypomnienie, which remain editable schedule fields on every task.
+A task SHALL support recurrence_kind none, after_completion, weekdays, day_of_month or yearly. After_completion SHALL carry a positive interval in days; weekdays SHALL carry a non-empty list of weekday codes; day_of_month SHALL carry a day from 1 to 31; yearly SHALL carry an MM-DD anchor. The default SHALL be none with empty parameters. Recurrence SHALL be independent of Od, Deadline and Przypomnienie, which remain editable schedule fields on every task. The editor's Powtarzanie read row SHALL summarize the configured cadence with actual values, including Co N dni po ukończeniu with the configured number, selected weekdays, month day or yearly date, so the interval is visible without expanding the form.
 
 #### Scenario: Recurrence persists on the task
 - **WHEN** a user saves after_completion with interval 7 and later reopens the task offline
@@ -16,8 +16,12 @@ A task SHALL support recurrence_kind none, after_completion, weekdays, day_of_mo
 - **WHEN** a task with recurrence none has Od, Deadline and a reminder
 - **THEN** all three schedule fields are stored and shown without enabling cadence
 
+#### Scenario: Cadence summary shows the interval
+- **WHEN** a task has after_completion cadence with interval 7 and the editor is open
+- **THEN** the Powtarzanie row shows Co 7 dni po ukończeniu without expanding it
+
 ### Requirement: Completion confirmation and preview
-Before a recurring task changes to done in the editor, the app SHALL open a completion confirmation with a resolution select and SHALL NOT save status done until the user confirms. With resolution completed it SHALL preview the next task title, Od, Deadline and Przypomnienie shifted by the recurrence; with won't_do or duplicate it SHALL state that no next task will be created. Cancelling SHALL leave the task open with its previous status. Completing a recurring task from the list completion circle SHALL first ask for confirmation with the same preview, and cancelling SHALL leave the task open.
+Before any task changes to done in the editor, the app SHALL open a completion confirmation with a resolution select and SHALL NOT save status done until the user confirms. For a recurring task with resolution completed it SHALL preview the next task title, Od, Deadline and Przypomnienie shifted by the recurrence; for won't_do or duplicate, or a non-recurring task, it SHALL state that no next task will be created. Cancelling SHALL leave the task with its previous status. Tapping the completion circle of any open task in a list SHALL first ask for confirmation before marking it done with resolution completed; for a recurring task that confirmation SHALL include the same next-task preview, and cancelling SHALL leave the task open.
 
 #### Scenario: Preview before completion
 - **WHEN** a user selects done for a recurring task with Od, Deadline and reminder
@@ -27,13 +31,17 @@ Before a recurring task changes to done in the editor, the app SHALL open a comp
 - **WHEN** the user cancels the recurring completion confirmation
 - **THEN** the task remains open with its previous status and no next task is created
 
+#### Scenario: Non-recurring completion asks first
+- **WHEN** a user selects done for a non-recurring task in the editor
+- **THEN** a confirmation with a resolution select appears and cancelling leaves the task with its previous status
+
 #### Scenario: Refused resolution does not create a next task
 - **WHEN** the user chooses won't_do or duplicate in the completion confirmation
 - **THEN** the task becomes done with that resolution and the server creates no next task
 
-#### Scenario: Quick circle asks before completing recurring work
-- **WHEN** the user taps the completion circle of an open recurring task in a list
-- **THEN** a confirmation shows the next task title, Od, Deadline and reminder, and cancelling keeps the task open
+#### Scenario: Quick circle asks before completing any task
+- **WHEN** the user taps the completion circle of an open task in a list
+- **THEN** a confirmation appears first; for a recurring task it shows the next task title, Od, Deadline and reminder; cancelling leaves the task open and confirming marks it done with resolution completed
 
 ### Requirement: Cadence task on completion
 When a task changes to done with resolution completed and recurrence_kind other than none, the server SHALL create exactly one next task in the same workspace, copy its title, description, priority, tags, kind and recurrence configuration, set status open, resolution empty, inbox false and in_today false, and create a follows relation from the new task to the completed task. Idempotency SHALL be tracked by a cadence.created event for the source task, so a manual follows relation SHALL NOT block cadence and reopening and completing the source again SHALL NOT create a duplicate. A completion with resolution won't_do or duplicate, or with recurrence none, SHALL NOT create a next task.
@@ -84,27 +92,35 @@ The server SHALL append a system-attributed cadence.created event on the source 
 - **THEN** no toast is shown for those historical events
 
 ### Requirement: Cadence task availability
-A task created by cadence SHALL not appear in Today or Dostępne teraz before its available_from date, SHALL appear in Dostępne teraz on or after that date, and SHALL not trigger a push notification merely because it became available. It SHALL stay editable from Wszystkie and SHALL remain in the workspace with inbox false.
+A task created by cadence SHALL not appear in Today or Inbox, SHALL appear in Kadencje greyed out while its available_from date is in the future, and SHALL not trigger a push notification merely because it became available. Once the current local date reaches available_from it SHALL appear normally in Kadencje without grey styling. It SHALL stay editable from Wszystkie and Kadencje and SHALL remain in the workspace with inbox false.
 
-#### Scenario: Future cadence task is hidden from active views
+#### Scenario: Future cadence task is greyed in Kadencje
 - **WHEN** the next cadence task has available_from in the future
-- **THEN** it is absent from Inbox, Today and Dostępne teraz, and no availability notification is sent
+- **THEN** it is absent from Inbox and Today, appears greyed out in Kadencje, and no availability notification is sent
 
 #### Scenario: Cadence task becomes available
 - **WHEN** the current date reaches the cadence task's available_from
-- **THEN** the task appears in Dostępne teraz without any push notification
+- **THEN** the task appears normally in Kadencje without grey styling and without any push notification
 
 ### Requirement: Manual follow-up
-A user SHALL be able to create a follow-up task from a task by providing a non-empty title. The new task SHALL be created in the same workspace as an open Inbox task with inbox true, today false and a follows relation to the source task, without changing the source task's status, resolution or fields other than relations. After creating the follow-up the editor SHALL switch to the new task in Inbox, where the new task is first and highlighted, and both tasks SHALL show the reciprocal follow relation.
+A user SHALL be able to create a follow-up task from a task by providing a non-empty title and confirming that the source task will be closed. The new task SHALL be created in the same workspace as an open Inbox task with inbox true, today false, a follows relation to the source task and tags identical to the source task. Confirming SHALL mark the source task done with resolution completed (keeping an already done source unchanged), after which the editor SHALL switch to the new task in Inbox, where the new task is first and highlighted, and both tasks SHALL show the reciprocal follow relation. Cancelling SHALL create no task and leave the source unchanged.
 
 #### Scenario: Create follow-up
-- **WHEN** the user enters a title in Follow-up and submits it
-- **THEN** a new open Inbox task is created with a follows relation to the source task, the editor switches to the new task, and the source task stays unchanged
+- **WHEN** the user reveals Dodaj follow-up, enters a title, submits it and confirms closing the source
+- **THEN** a new open Inbox task with the same tags is created with a follows relation to the source, the source becomes done with resolution completed, the editor switches to the new task and both tasks show the reciprocal relation
+
+#### Scenario: Follow-up copies tags
+- **WHEN** the source task carries tags and the user creates a follow-up
+- **THEN** the new task has identical tag ids to the source task
+
+#### Scenario: Follow-up cancel leaves source open
+- **WHEN** the user cancels the confirmation that closing the source task is required for a follow-up
+- **THEN** no follow-up task or relation is created and the source task keeps its previous status and resolution
 
 #### Scenario: Follow-up is linked both ways
 - **WHEN** the follow-up editor is open and the user views its relations
 - **THEN** it shows Następuje po: source, and opening the source shows Poprzedza: follow-up
 
 #### Scenario: Pending relation draft warns before follow-up
-- **WHEN** the source task has a selected but unadded relation target and the user submits a Follow-up
+- **WHEN** the source task has a selected but unadded relation target and the user submits a follow-up
 - **THEN** the app asks before discarding that relation draft and does not create the follow-up when the user cancels

@@ -6,26 +6,26 @@ Keep the task interface usable on desktop and phones, with tags visible as first
 ## Requirements
 
 ### Requirement: Desktop sidebar and mobile navigation
-On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the fixed view navigation with counts, the tag list with counts and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and compact search and menu controls, and the bottom bar SHALL expose Inbox, Today, Timeline, Tagi and Menu. The Menu sheet SHALL expose Dostępne teraz, Wszystkie, Usunięte, push and sign-out. Tapping Tagi SHALL open a tag sheet with a search field and all tags in the sheet's own scroll area.
+On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand, the primary view navigation with counts for Inbox, Today, Kadencje, Timeline, Wszystkie and Szukaj, a flexible tag list with counts that takes the remaining vertical space, compact secondary controls for Usunięte and Ustawienia below the tags, and the signed-in account area. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and a compact menu control without a persistent search button, and the bottom bar SHALL expose Inbox, Today, Timeline, Tagi and Menu. The Menu sheet SHALL expose Kadencje, Wszystkie, Szukaj, Usunięte, Ustawienia, push and sign-out. Tapping Tagi SHALL open a tag sheet with a search field and all tags in the sheet's own scroll area.
 
 #### Scenario: Desktop has sidebar
 - **WHEN** the app is open at a desktop width
-- **THEN** the sidebar shows the six views and all tags without opening a menu
+- **THEN** the sidebar shows the primary views with counts, all tags in the flexible tag area, and the compact Usunięte and Ustawienia controls lower in the sidebar without opening a menu
 
 #### Scenario: Phone keeps views reachable
 - **WHEN** the app is open at a phone width
-- **THEN** the bottom bar shows Inbox, Today, Timeline, Tagi and Menu, opening Menu reveals Dostępne teraz, Wszystkie, Usunięte and account actions, and opening Tagi reveals the tag list without horizontal chip rows above the task list
+- **THEN** the bottom bar shows Inbox, Today, Timeline, Tagi and Menu, opening Menu reveals Kadencje, Wszystkie, Szukaj, Usunięte, Ustawienia and account actions, and opening Tagi reveals the tag list without horizontal chip rows above the task list
 
 #### Scenario: Phone tag sheet is searchable
 - **WHEN** the workspace has many tags and the user opens Tagi
 - **THEN** the tag sheet shows a search field, all matching tag rows scroll within the sheet, and choosing a tag closes the sheet and filters the list
 
-#### Scenario: Phone search stays out of the way
-- **WHEN** the user taps the search icon in the phone top bar
-- **THEN** the search field replaces the view title row, and closing it clears and hides the field
+#### Scenario: Phone search lives in the menu
+- **WHEN** the user opens Menu and chooses Szukaj
+- **THEN** the Szukaj view opens with the search field focused, and the top bar has no persistent search icon
 
 #### Scenario: Closing the phone editor keeps the view
-- **WHEN** the user closes a task editor with Anuluj on a phone
+- **WHEN** the user closes a task editor with the close control on a phone
 - **THEN** the current view and bottom-bar selection stay unchanged and the closing tap does not activate another tab
 
 ### Requirement: Completed task styling
@@ -40,7 +40,7 @@ A task with status done SHALL be rendered as struck through and muted in every t
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a completion circle on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru, a small flag icon for high priority and a star with Wydarzenie for events. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. The completion circle SHALL mark a task done with resolution completed on tap and reopen a done task on tap. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
+Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a completion circle on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru, a small flag icon for high priority and a star with Wydarzenie for events. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. The completion circle SHALL NOT mark a task done immediately: tapping it on an open task SHALL ask for confirmation first and only a confirmed action marks it done with resolution completed, while cancelling keeps the task open; tapping the circle of a done task SHALL reopen it. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
 
 #### Scenario: Open task with no metadata
 - **WHEN** an open task with no due date is shown in a list
@@ -53,6 +53,10 @@ Task lists SHALL be minimal grouped rows inside one rounded container with thin 
 #### Scenario: Task with many tags stays minimal
 - **WHEN** a task has five tags
 - **THEN** its list row shows only the title and due metadata, while all five tags appear in the detail view
+
+#### Scenario: Completion circle asks before marking done
+- **WHEN** the user taps the completion circle of an open task and cancels the confirmation
+- **THEN** the task stays open with no completion event and no cadence task
 
 #### Scenario: Phone rows are compact
 - **WHEN** an Inbox task with no metadata is shown at a phone width
@@ -74,15 +78,19 @@ Every successful write operation SHALL show a short confirmation toast: Dodano z
 - **THEN** the change is stored without a Zapisano zmiany toast and the editor header shows the save state
 
 ### Requirement: Phone quick capture
-On phones the inline capture row SHALL be hidden and a floating Dodaj zadanie action SHALL open a bottom capture sheet. Saving a non-empty title SHALL always create the task in Inbox, close the sheet, clear any search and tag filter, switch to Inbox, highlight the new task briefly and place it first under the default created-descending sort. Desktop SHALL keep the inline capture row; a successful capture there SHALL also switch to Inbox and highlight the new task.
+The inline capture form SHALL be shown only in the Inbox view and SHALL be hidden in other views, because capture always creates a task in Inbox. On phones the inline capture row SHALL be hidden and a floating Dodaj zadanie action SHALL be shown only in the Inbox view to open a bottom capture sheet. Saving a non-empty title SHALL always create the task in Inbox, close the sheet, clear any search and tag filter, switch to Inbox, highlight the new task briefly and place it first under the default created-descending sort. Desktop SHALL show the inline capture row only in the Inbox view; a successful capture there SHALL also switch to Inbox and highlight the new task.
 
 #### Scenario: Floating plus captures into Inbox
-- **WHEN** the user taps the floating Dodaj zadanie action on a phone and submits a title
+- **WHEN** the user taps the floating Dodaj zadanie action on a phone in Inbox and submits a title
 - **THEN** the capture sheet closes, the app shows Inbox with the new task at the top highlighted, and the task is in Inbox
 
 #### Scenario: Capture is refused when empty
 - **WHEN** the capture sheet is open with an empty or whitespace title
 - **THEN** the Dodaj button is disabled and no task is created
+
+#### Scenario: Capture is shown only in Inbox
+- **WHEN** the user opens Today, Timeline, Kadencje, Szukaj or another non-Inbox view
+- **THEN** neither the desktop capture form nor the phone floating add action is shown there
 
 ### Requirement: Visual system
 The interface SHALL use the warm paper background, dark forest sidebar, terracotta accent, distinct status colours for open, in progress and done, and a fixed muted palette with stable assignment per tag name. Keyboard focus SHALL remain visible, and user-visible text SHALL NOT contain the middle dot character (U+00B7).
@@ -96,7 +104,7 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Task editor panel
-Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, kind, Today and W Inboxie controls, a Terminy i przypomnienia section with Od, Deadline, Przypomnienie and Powtarzaj co (min) rows, a Kadencja section, relations, follow-up, comments and history. Attributes SHALL be displayed as read rows first, and an edit control for an attribute SHALL appear only after the user taps that row; tapping the title or description SHALL switch it to an input or textarea. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń and Gotowe visible while the content scrolls. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Od and Deadline SHALL be date-only inputs without time, while Przypomnienie remains a datetime input. Setting a reminder SHALL default Powtarzaj co (min) to 30, and clearing the reminder SHALL clear both its repeat and stored send state. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
+Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, occupying the right side on desktop and the full sheet on phones. The panel SHALL show everything important in one scrollable view without tabs: tag pills and an add-tag control, the title, the description, status and resolution, priority, kind, Today and W Inboxie controls, a Terminy i przypomnienia section with Od, Deadline, Przypomnienie and Powtarzaj co (min) rows, a Kadencja section, relations, follow-up, comments and history. No form SHALL be visible when the panel first opens: attribute edit controls, short text inputs, the relation builder, the follow-up form and the comment form SHALL appear only after the user activates their read row or an explicit add button, and the tag selector opens only after activating the add-tag control. The header SHALL keep the close button and a Zapisano saving indicator visible, and the footer SHALL keep Usuń visible while the content scrolls; the footer SHALL NOT contain a Gotowe button. Every edit SHALL auto-save, including title and description after a short debounce and discrete controls immediately, and closing SHALL flush any pending save without asking about unsaved changes. Od and Deadline SHALL be date-only inputs without time, while Przypomnienie remains a datetime input. Setting a reminder SHALL default Powtarzaj co (min) to 30, and clearing the reminder SHALL clear both its repeat and stored send state. Date and time inputs SHALL stay inside the panel width on narrow screens, and every non-empty date or reminder control SHALL offer a visible clear action.
 
 The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox flag is true, so checking it keeps the task in Inbox and unchecking moves it out. The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected tags SHALL show as coloured pills in the detail view.
 
@@ -107,6 +115,14 @@ The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox fl
 #### Scenario: Edit control appears on demand
 - **WHEN** the user taps the Priorytet row
 - **THEN** only that row expands to show the priority select, choosing Wysoki updates the row and saves automatically
+
+#### Scenario: Editor opens without visible forms
+- **WHEN** the user opens a task detail view
+- **THEN** the relation builder, follow-up input and comment input are not rendered until the user activates Dodaj relację, Dodaj follow-up or Dodaj komentarz respectively, and the footer has no Gotowe button
+
+#### Scenario: Comment form appears on demand
+- **WHEN** the user activates Dodaj komentarz
+- **THEN** the comment input and Dodaj button appear, while relations and follow-up stay collapsed
 
 #### Scenario: Closing flushes pending edits
 - **WHEN** the user edits the title and immediately closes the editor
@@ -133,14 +149,14 @@ The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox fl
 - **THEN** Terminy i przypomnienia shows Od, Deadline, Przypomnienie and Powtarzaj co (min) as separate rows, and Kadencja is its own section
 
 ### Requirement: Reciprocal relation builder
-In the relations section the relation builder SHALL show the current task under Ten task, a Relacja select with the five choices relates to, blocked by, blocks, follows and is followed by, and a Zadanie docelowe search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL show it as Wybrany task docelowy, and adding SHALL create the reciprocal relation and clear the picker. Each existing relation SHALL use reciprocal wording from the current task's side, be activatable to open its linked task in the same editor, and keep deletion as a separate control.
+The relations section SHALL show existing relations plus a Dodaj relację control; activating it SHALL reveal the relation builder with the current task under Ten task, a Relacja select with the five choices relates to, blocked by, blocks, follows and is followed by, and a Zadanie docelowe search field filtering other non-deleted tasks by title or description instead of a full task select. Search results SHALL show each task title with a status or due-date hint, selecting a result SHALL show it as Wybrany task docelowy, and activating Zapisz relację SHALL create the reciprocal relation, clear the picker and collapse the builder. Each existing relation SHALL use reciprocal wording from the current task's side, be activatable to open its linked task in the same editor, and keep deletion as a separate control.
 
-#### Scenario: Five relation choices are visible
-- **WHEN** the user opens the relations section
+#### Scenario: Relation builder appears after tapping Dodaj relację
+- **WHEN** the user activates Dodaj relację in the relations section
 - **THEN** the builder shows Ten task, the five relation choices and the target search field
 
 #### Scenario: Search and add a reciprocal relation
-- **WHEN** the user chooses blokuje, searches for a task, selects it and activates Dodaj relację
+- **WHEN** the user activates Dodaj relację, chooses blokuje, searches for a task, selects it and activates Zapisz relację
 - **THEN** the current task shows Blokuje: target and the target task shows Jest blokowane przez: current without any full task select
 
 #### Scenario: Follow relation is reciprocal
@@ -154,24 +170,24 @@ In the relations section the relation builder SHALL show the current task under 
 ### Requirement: Auto-save task details
 The task editor SHALL auto-save every edit to the local store without a Save button or unsaved-changes prompt. Discrete controls such as status, priority, tags, dates and toggles SHALL save immediately; title and description text SHALL save after a short debounce and on blur. The header SHALL show Zapisuję while saving and Zapisano after success, and a failed save SHALL show an error and keep the edit available for retry. Closing the editor or switching to a linked task SHALL flush any pending debounced edit before navigating. A blank trimmed title SHALL not be saved and SHALL show a validation message.
 
-#### Scenario: Status change saves immediately
-- **WHEN** the user changes Status to Zrobione
-- **THEN** resolution defaults to completed, the task is saved locally without pressing a Save button, and the header returns to Zapisano
+#### Scenario: Status change to done asks first
+- **WHEN** the user changes Status to Zrobione in the editor
+- **THEN** the completion confirmation opens and only a confirmed change saves the task as done, after which the header returns to Zapisano
 
 #### Scenario: Title saves on blur
 - **WHEN** the user edits the title and leaves the field
 - **THEN** the new title is saved locally and survives closing and reopening the task
 
 #### Scenario: Close does not ask and keeps edits
-- **WHEN** the user edits the title and taps the close button or Gotowe
+- **WHEN** the user edits the title and taps the close control
 - **THEN** no discarded-changes confirmation appears, the pending edit is flushed and reopening the task shows the saved title
 
 #### Scenario: Pending relation draft warns before leaving
-- **WHEN** the user selects a relation target without activating Dodaj relację and closes the editor, switches to a linked task or starts a follow-up
+- **WHEN** the user selects a relation target without activating Zapisz relację and closes the editor, switches to a linked task or starts a follow-up
 - **THEN** the header shows Niezapisane zmiany and a confirmation asks whether to discard the unadded relation; cancelling keeps the editor and selected target
 
 #### Scenario: Added relation does not leave a draft warning
-- **WHEN** the user activates Dodaj relację and the relation is created
+- **WHEN** the user activates Zapisz relację and the relation is created
 - **THEN** the pending target clears, the relation appears immediately and closing the editor does not ask about that relation
 
 #### Scenario: Inbox checkbox reflects inbox flag

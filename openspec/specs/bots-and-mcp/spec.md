@@ -16,6 +16,21 @@ The workspace owner SHALL be able to create a bot with a name, permission read o
 - **WHEN** a request without an owner session tries to create a bot
 - **THEN** the server refuses the request and no bot is created
 
+### Requirement: Bot settings view
+The app SHALL provide a Ustawienia view reachable from the desktop sidebar and the mobile menu. The view SHALL list the owner's bots with name, permission, active or disabled status and last use, SHALL allow creating a bot with a name and read or full permission through POST /api/tasks/bots, SHALL display the returned bt_ token exactly once until the user hides it or creates another, and SHALL allow disabling, enabling and deleting each bot. After the token is hidden or the view is reloaded it SHALL NOT be displayed again.
+
+#### Scenario: Create a bot from settings
+- **WHEN** the owner opens Ustawienia, enters a name and permission and activates Utwórz bota
+- **THEN** the bot appears in the list and its bt_ token is shown once with copy and hide controls
+
+#### Scenario: Disable a bot from settings
+- **WHEN** the owner activates Wyłącz on an active bot
+- **THEN** the bot becomes disabled in the list and the server refuses its token
+
+#### Scenario: Delete a bot from settings
+- **WHEN** the owner confirms deleting a bot
+- **THEN** the bot disappears from the list and its token is refused
+
 ### Requirement: Bot authentication and scoping
 A bot SHALL authenticate with its bt_ token through POST /api/tasks/bot-session or X-Bot-Token on supported API writes. A read bot SHALL be refused every task, tag, relation or comment write; a full bot SHALL be able to perform the writes its owner can perform inside the bot's workspace. A disabled or revoked bot token SHALL be refused. Bot writes SHALL be audited as the bot actor, not as the owner.
 

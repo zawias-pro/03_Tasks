@@ -37,13 +37,30 @@ describe('03_Tasks E2E', () => {
   }
 
   const closeEditor = () => {
-    cy.get('[role="dialog"]').contains('button', 'Gotowe').click()
+    cy.get('[role="dialog"] button[aria-label="Zamknij"]').click()
     cy.get('[role="dialog"]').should('not.exist')
   }
 
   const openTagPicker = () => {
     cy.get('[role="dialog"] button[aria-label="Wybierz tagi"]').click()
     cy.get('[data-testid="tag-picker"]').should('be.visible')
+  }
+
+  const revealRelationForm = () => {
+    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+  }
+
+  const revealCommentForm = () => {
+    cy.get('[role="dialog"]').contains('button', 'Dodaj komentarz').click()
+  }
+
+  const revealFollowUpForm = () => {
+    cy.get('[role="dialog"]').contains('button', 'Dodaj follow-up').click()
+  }
+
+  const openSearch = () => {
+    cy.get('aside').contains('button', 'Szukaj').click()
+    cy.get('input[placeholder="Szukaj zadań..."]').should('be.visible')
   }
 
   const waitSynced = () => {
@@ -68,9 +85,13 @@ describe('03_Tasks E2E', () => {
     const title = unique('E2E inbox')
     const edited = `${title} edited`
     login()
+    cy.get('input[placeholder="Szukaj zadań..."]').should('not.exist')
     capture(title)
     openTask(title)
     cy.get('[data-testid="task-title"]').should('contain', title)
+    cy.get('[role="dialog"] input[placeholder="Dodaj komentarz..."]').should('not.exist')
+    cy.get('[role="dialog"] input[placeholder="Następne zadanie..."]').should('not.exist')
+    cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"]').should('not.exist')
 
     cy.get('[data-testid="task-title"]').click()
     cy.get('input[aria-label="Tytuł"]').clear().type(edited)
@@ -78,6 +99,9 @@ describe('03_Tasks E2E', () => {
     cy.get('textarea[aria-label="Opis"]').type('opis testowy')
     openField('status')
     cy.get('select[aria-label="Status"]').select('done')
+    cy.get('[data-testid="completion-prompt"]').should('be.visible')
+    cy.get('[data-testid="completion-prompt"]').contains('button', 'Zakończ zadanie').click()
+    cy.get('[data-testid="completion-prompt"]').should('not.exist')
     cy.get('[data-detail-row="resolution"]').should('contain', 'Wykonane')
     openField('priority')
     cy.get('select[aria-label="Priorytet"]').select('high')
@@ -100,6 +124,7 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-testid="tag-picker"]').should('not.exist')
     cy.get('[data-testid="task-tags"]').should('contain', '#Praca')
 
+    revealCommentForm()
     cy.get('input[placeholder="Dodaj komentarz..."]').type('komentarz testowy')
     cy.get('[role="dialog"]').contains('button', /^Dodaj$/).click()
     cy.contains('komentarz testowy').should('be.visible')
@@ -121,14 +146,16 @@ describe('03_Tasks E2E', () => {
     cy.contains('Priorytet:').should('be.visible')
     cy.contains('dodano #Praca').should('be.visible')
 
+    revealFollowUpForm()
     cy.get('input[placeholder="Następne zadanie..."]').type('Następne zadanie E2E')
     cy.get('[role="dialog"]').contains('button', 'Utwórz następne').click()
     cy.get('[data-toast="success"]').should('contain', 'Dodano następne zadanie')
     cy.get('[data-testid="task-title"]').should('have.text', 'Następne zadanie E2E')
+    cy.get('[data-testid="task-tags"]').should('contain', '#Praca')
     cy.get('header h1').should('contain', 'Inbox')
     cy.get('[role="dialog"]').contains('button', `Następuje po: ${edited}`).click()
     cy.get('[data-testid="task-title"]').should('have.text', edited)
-    cy.get('[role="dialog"]').contains('button', 'Poprzedza: Następne zadanie E2E').should('be.visible')
+    cy.get('[role="dialog"]').contains('button', `Poprzedza: Następne zadanie E2E`).should('be.visible')
 
     cy.get('[role="dialog"]').contains('button', 'Usuń').click()
     cy.get('[role="dialog"]').should('not.exist')
@@ -150,11 +177,13 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', edited).should('be.visible')
 
     cy.contains('button', 'Timeline').click()
+    openSearch()
     cy.get('input[placeholder="Szukaj zadań..."]').type(edited)
     cy.contains('button', edited).should('not.exist')
     cy.contains('label', 'Pokaż zrobione').find('input').check()
     cy.contains('button', edited).should('be.visible')
     cy.get('input[placeholder="Szukaj zadań..."]').clear()
+    cy.contains('Wpisz frazę').should('be.visible')
     cy.get('aside').contains('button', 'Praca').click()
     cy.contains('button', edited).should('be.visible')
   })
@@ -203,6 +232,7 @@ describe('03_Tasks E2E', () => {
     openField('cadence')
     cy.get('select[aria-label="Kadencja"]').select('after_completion')
     cy.get('input[aria-label="Co ile dni"]').type('7')
+    cy.get('[data-detail-row="cadence"]').should('contain', 'Co 7 dni po ukończeniu')
     openField('status')
     cy.get('select[aria-label="Status"]').select('done')
     cy.get('[data-testid="completion-prompt"]').should('be.visible')
@@ -246,6 +276,12 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-detail-row="dueAt"]').should('contain', nextDeadline)
     cy.get('[data-detail-row="reminderAt"]').should('contain', `${nextStart} 09:00`)
     closeEditor()
+    cy.get('aside').contains('button', 'Kadencje').click()
+    cy.get('aside').contains('button', 'Dostępne teraz').should('not.exist')
+    cy.get('button[data-status="open"]')
+      .filter(`:contains("${title}")`)
+      .should('have.length', 1)
+      .and('have.attr', 'data-unavailable', 'true')
     cy.window().then((win) => {
       cy.stub(win, 'confirm').as('cadenceConfirm').returns(false)
     })
@@ -273,11 +309,23 @@ describe('03_Tasks E2E', () => {
     cy.contains('Deadline:').parent().should('contain', '2026-12-31').and('not.contain', '00:30')
   })
 
-  it('completes and reopens a task from the list circle', () => {
+  it('completes and reopens a task from the list circle after confirmation', () => {
     const title = unique('Szybkie zrobione')
     login()
     capture(title)
     waitSynced()
+    cy.window().then((win) => {
+      cy.stub(win, 'confirm').as('doneConfirm').returns(false)
+    })
+    cy.get(`button[aria-label="Oznacz jako zrobione: ${title}"]`).click()
+    cy.get('@doneConfirm').should((stub) => {
+      expect(stub.callCount).to.equal(1)
+      expect(stub.firstCall.args[0]).to.contain('jako wykonane')
+    })
+    cy.contains('button', title).should('have.attr', 'data-status', 'open')
+    cy.get('@doneConfirm').then((stub) => {
+      stub.returns(true)
+    })
     cy.get(`button[aria-label="Oznacz jako zrobione: ${title}"]`).click()
     cy.contains('button', title).should('have.attr', 'data-status', 'done')
     cy.contains('button', title).find('.line-through').should('contain', title)
@@ -293,6 +341,7 @@ describe('03_Tasks E2E', () => {
     capture(first)
     capture(second)
     openTask(first)
+    revealRelationForm()
     cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"] option')
       .should('have.length', 5)
       .then(($options) => {
@@ -307,7 +356,7 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(second)
     cy.get('[role="dialog"] [data-relation-result]').should('have.length', 1).and('contain', second).click()
     cy.contains('Wybrany task docelowy').should('be.visible')
-    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+    cy.get('[role="dialog"]').contains('button', 'Zapisz relację').click()
     cy.get('[data-toast="success"]').should('contain', 'Dodano relację')
     cy.get('[data-testid="task-history"]')
       .contains('Dodano relację', { timeout: 30000 })
@@ -324,18 +373,20 @@ describe('03_Tasks E2E', () => {
       .parent()
       .should('contain', `Powiązane z: ${first}`)
 
+    revealRelationForm()
     cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"]').select('blocks')
     cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(first)
     cy.get('[role="dialog"] [data-relation-result]').should('have.length', 1).and('contain', first).click()
-    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+    cy.get('[role="dialog"]').contains('button', 'Zapisz relację').click()
     cy.get('[role="dialog"]').contains('button', `Blokuje: ${first}`).click()
     cy.get('[data-testid="task-title"]').should('have.text', first)
     cy.get('[role="dialog"]').contains('button', `Jest blokowane przez: ${second}`).should('be.visible')
 
+    revealRelationForm()
     cy.get('[role="dialog"] select[aria-label="Rodzaj relacji"]').select('followed_by')
     cy.get('[role="dialog"] input[aria-label="Szukaj zadania do relacji"]').type(second)
     cy.get('[role="dialog"] [data-relation-result]').should('have.length', 1).and('contain', second).click()
-    cy.get('[role="dialog"]').contains('button', 'Dodaj relację').click()
+    cy.get('[role="dialog"]').contains('button', 'Zapisz relację').click()
     cy.get('[role="dialog"]').contains('button', `Poprzedza: ${second}`).click()
     cy.get('[data-testid="task-title"]').should('have.text', second)
     cy.get('[role="dialog"]').contains('button', `Następuje po: ${first}`).should('be.visible')
@@ -348,6 +399,7 @@ describe('03_Tasks E2E', () => {
     capture(first)
     capture(second)
     openTask(first)
+    revealRelationForm()
     cy.window().then((win) => {
       cy.stub(win, 'confirm').as('confirm').returns(false)
     })
@@ -362,7 +414,7 @@ describe('03_Tasks E2E', () => {
       expect(stub.callCount).to.be.greaterThan(0)
       expect(stub.firstCall.args[0]).to.contain('relacji')
     })
-    cy.get('[role="dialog"]').contains('button', 'Gotowe').click()
+    cy.get('[role="dialog"] button[aria-label="Zamknij"]').click()
     cy.get('[role="dialog"]').should('be.visible')
     cy.get('@confirm').then((stub) => {
       stub.returns(true)
@@ -432,6 +484,7 @@ describe('03_Tasks E2E', () => {
     cy.get('#task-due-at').then(($el) => {
       setDateInput($el[0], localDateKey(0))
     })
+    revealCommentForm()
     cy.get('input[placeholder="Dodaj komentarz..."]').type('komentarz wydarzenia')
     cy.get('[role="dialog"]').contains('button', /^Dodaj$/).click()
     cy.contains('komentarz wydarzenia').should('be.visible')
@@ -443,6 +496,7 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', title).should('contain', 'Wydarzenie')
     cy.contains('label', 'Pokaż wydarzenia').find('input').uncheck()
     cy.contains('button', title).should('not.exist')
+    openSearch()
     cy.get('input[placeholder="Szukaj zadań..."]').type(title)
     cy.contains('button', title).should('not.exist')
     cy.contains('label', 'Pokaż wydarzenia').find('input').check()
@@ -483,6 +537,7 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', todayTitle).click()
     openField('status')
     cy.get('select[aria-label="Status"]').select('done')
+    cy.get('[data-testid="completion-prompt"]').contains('button', 'Zakończ zadanie').click()
     closeEditor()
     cy.contains('section[data-timeline-group]', 'Dziś')
       .contains('button', todayTitle)
@@ -499,6 +554,7 @@ describe('03_Tasks E2E', () => {
     login()
     capture(alpha)
     capture(beta)
+    openSearch()
     cy.get('input[placeholder="Szukaj zadań..."]').type(prefix)
     shownTitles().should('deep.equal', [beta, alpha])
 
@@ -567,19 +623,89 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-testid="mobile-tags"] input[placeholder="Szukaj tagu..."]').should('be.visible').type('test')
     cy.get('[data-testid="mobile-tags"] button[aria-label="Zamknij tagi"]').first().click()
     cy.get('[data-testid="mobile-tags"]').should('not.exist')
-    cy.get('header button[aria-label="Szukaj"]').click()
+    cy.get('header button[aria-label="Szukaj"]').should('not.exist')
+    cy.get('input[placeholder="Szukaj zadań..."]').should('not.exist')
+    cy.get('header button[aria-label="Menu"]').click()
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Dostępne teraz').should('not.exist')
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Kadencje').should('be.visible')
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Szukaj').click()
     cy.get('input[placeholder="Szukaj zadań..."]').should('be.visible').type('test')
     cy.get('nav[aria-label="Nawigacja"]').contains('button', 'Today').click()
     cy.get('header h1').should('contain', 'Today')
-    cy.get('input[placeholder="Szukaj zadań..."]').should('not.be.visible')
-    cy.get('header button[aria-label="Szukaj"]').click()
-    cy.get('header button[aria-label="Zamknij wyszukiwanie"]').click()
+    cy.get('input[placeholder="Szukaj zadań..."]').should('not.exist')
     cy.get('header button[aria-label="Menu"]').click()
-    cy.get('[data-testid="mobile-menu"]').contains('h2', 'Menu').should('be.visible')
-    cy.get('[data-testid="mobile-menu"]').contains('button', 'Dostępne teraz').should('be.visible')
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Ustawienia').should('be.visible')
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Wszystkie').click()
     cy.get('header h1').should('contain', 'Wszystkie zadania')
     cy.get('header button[aria-label="Menu"]').click()
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Usunięte').should('be.visible')
+  })
+
+  it('follow-up confirms, closes the source and copies tags', () => {
+    const title = unique('Follow-up źródło')
+    const nextTitle = unique('Follow-up następne')
+    const tagName = unique('FU tag')
+    login()
+    capture(title)
+    openTask(title)
+    openTagPicker()
+    cy.get('[data-testid="tag-picker"] input[placeholder="Nowy tag"]').type(tagName)
+    cy.get('[data-testid="tag-picker"]').contains('button', 'Dodaj tag').click()
+    cy.get('[data-testid="tag-picker"] button[aria-pressed="true"]').should('contain', tagName)
+    cy.get('[data-testid="tag-picker"] button[aria-label="Zatwierdź tagi"]').click()
+    cy.get('[data-testid="task-tags"]').should('contain', `#${tagName}`)
+
+    revealFollowUpForm()
+    cy.get('input[placeholder="Następne zadanie..."]').type(nextTitle)
+    cy.window().then((win) => {
+      cy.stub(win, 'confirm').as('followConfirm').returns(false)
+    })
+    cy.get('[role="dialog"]').contains('button', 'Utwórz następne').click()
+    cy.get('@followConfirm').should((stub) => {
+      expect(stub.callCount).to.equal(1)
+      expect(stub.firstCall.args[0]).to.contain('zamkn')
+      expect(stub.firstCall.args[0]).to.contain('wykonane')
+    })
+    cy.get('[data-testid="task-title"]').should('have.text', title)
+    cy.get('@followConfirm').then((stub) => {
+      stub.returns(true)
+    })
+    cy.get('[role="dialog"]').contains('button', 'Utwórz następne').click()
+    cy.get('[data-toast="success"]').should('contain', 'Dodano następne zadanie')
+    cy.get('[data-testid="task-title"]').should('have.text', nextTitle)
+    cy.get('[data-testid="task-tags"]').should('contain', `#${tagName}`)
+    closeEditor()
+    waitSynced()
+    cy.contains('button', 'Wszystkie').click()
+    cy.contains('button', title).should('have.attr', 'data-status', 'done')
+    cy.contains('button', title).click()
+    cy.get('[data-detail-row="status"]').should('contain', 'Zrobione')
+    cy.get('[data-detail-row="resolution"]').should('contain', 'Wykonane')
+    closeEditor()
+  })
+
+  it('manages bot tokens from settings', () => {
+    const botName = unique('Bot E2E')
+    login()
+    cy.get('aside').contains('button', 'Ustawienia').click()
+    cy.get('h1').filter(':visible').should('contain', 'Ustawienia')
+    cy.get('input[aria-label="Nazwa bota"]').type(botName)
+    cy.get('select[aria-label="Uprawnienie bota"]').select('read')
+    cy.contains('button', 'Utwórz bota').click()
+    cy.get('[data-testid="bot-token"]').should('be.visible').and('contain', 'bt_').and('contain', 'Skopiuj go teraz')
+    cy.get('[data-testid="bot-row"]')
+      .filter(`:contains("${botName}")`)
+      .should('contain', 'Odczyt')
+      .and('contain', 'Aktywny')
+    cy.get('[data-testid="bot-token"]').contains('button', 'Ukryj token').click()
+    cy.get('[data-testid="bot-token"]').should('not.exist')
+    cy.get('[data-testid="bot-row"]').filter(`:contains("${botName}")`).contains('button', 'Wyłącz').click()
+    cy.get('[data-testid="bot-row"]')
+      .filter(`:contains("${botName}")`)
+      .should('contain', 'Wyłączony')
+      .and('contain', 'Włącz')
+    cy.on('window:confirm', () => true)
+    cy.get('[data-testid="bot-row"]').filter(`:contains("${botName}")`).contains('button', 'Usuń').click()
+    cy.get('main').should('not.contain', botName)
   })
 })

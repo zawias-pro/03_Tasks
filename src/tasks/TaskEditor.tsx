@@ -93,12 +93,23 @@ const kindLabels: Record<TaskKind, string> = {
   event: 'Wydarzenie',
 }
 
-const recurrenceLabels: Record<RecurrenceKind, string> = {
-  none: 'Brak',
-  after_completion: 'Co N dni po ukończeniu',
-  weekdays: 'W wybrane dni tygodnia',
-  day_of_month: 'W wybrany dzień miesiąca',
-  yearly: 'Co rok w dacie MM-DD',
+const recurrenceSummary = (draft: Draft) => {
+  if (draft.recurrenceKind === 'none') return 'Brak'
+  if (draft.recurrenceKind === 'after_completion') {
+    const interval = Number(draft.recurrenceInterval) > 0 ? Math.floor(Number(draft.recurrenceInterval)) : 1
+    return `Co ${interval} ${interval === 1 ? 'dzień' : 'dni'} po ukończeniu`
+  }
+  if (draft.recurrenceKind === 'weekdays') {
+    const selected = weekdayOptions
+      .filter(([id]) => draft.recurrenceWeekdays.includes(id))
+      .map(([, label]) => label)
+    return selected.length > 0 ? `W dni: ${selected.join(', ')}` : 'W wybrane dni tygodnia'
+  }
+  if (draft.recurrenceKind === 'day_of_month') {
+    const day = Number(draft.recurrenceDay) > 0 ? Math.floor(Number(draft.recurrenceDay)) : 1
+    return `Dzień ${day} miesiąca`
+  }
+  return `Co rok: ${draft.recurrenceAnchor.trim() || '01-01'}`
 }
 
 const weekdayOptions = [
@@ -484,10 +495,13 @@ const TaskEditor = ({
   const [relationKind, setRelationKind] = useState<RelationChoice>('relates_to')
   const [relationTarget, setRelationTarget] = useState('')
   const [relationQuery, setRelationQuery] = useState('')
+  const [relationFormOpen, setRelationFormOpen] = useState(false)
   const [relationBusy, setRelationBusy] = useState(false)
   const [followUpTitle, setFollowUpTitle] = useState('')
+  const [followUpFormOpen, setFollowUpFormOpen] = useState(false)
   const [followUpBusy, setFollowUpBusy] = useState(false)
   const [commentBody, setCommentBody] = useState('')
+  const [commentFormOpen, setCommentFormOpen] = useState(false)
   const [commentBusy, setCommentBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -642,7 +656,7 @@ const TaskEditor = ({
   }
 
   const handleStatus = (value: TaskStatus) => {
-    if (value === 'done' && draftRef.current.status !== 'done' && draftRef.current.recurrenceKind !== 'none') {
+    if (value === 'done' && draftRef.current.status !== 'done') {
       setEditingField(null)
       setCompletionPrompt({ resolution: 'completed', completedDateKey: localDateKey(new Date()) })
       return
@@ -679,6 +693,7 @@ const TaskEditor = ({
       await onCreateRelation(task.id, relationTarget, relationKind)
       setRelationTarget('')
       setRelationQuery('')
+      setRelationFormOpen(false)
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
@@ -705,15 +720,27 @@ const TaskEditor = ({
     onOpenTask(id)
   }
 
+  const closeRelationForm = () => {
+    setRelationFormOpen(false)
+    setRelationTarget('')
+    setRelationQuery('')
+  }
+
   const handleFollowUp = async () => {
     const nextTitle = followUpTitle.trim()
     if (!nextTitle || followUpBusy || !confirmDiscardPendingRelation()) return
+    const closesWithCadence = draftRef.current.recurrenceKind !== 'none'
+    const confirmation = closesWithCadence
+      ? 'Utworzyć następne zadanie i zamknąć bieżące? Bieżące zadanie zostanie oznaczone jako wykonane, a kadencja utworzy swoje następne zadanie.'
+      : 'Utworzyć następne zadanie i zamknąć bieżące? Bieżące zadanie zostanie oznaczone jako wykonane.'
+    if (!window.confirm(confirmation)) return
     setFollowUpBusy(true)
     setError('')
     try {
       await flushPending()
       const nextTask = await onCreateFollowUp(task, nextTitle)
       setFollowUpTitle('')
+      setFollowUpFormOpen(false)
       onOpenTask(nextTask.id, true)
     } catch (caught) {
       setError(errorMessage(caught))
@@ -730,6 +757,7 @@ const TaskEditor = ({
     try {
       await onCreateComment(task.id, body)
       setCommentBody('')
+      setCommentFormOpen(false)
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
@@ -1176,7 +1204,7 @@ const TaskEditor = ({
                     {editRow(
                       'cadence',
                       'Powtarzanie',
-                      recurrenceLabels[draft.recurrenceKind],
+                      recurrenceSummary(draft),
                       <div className="space-y-3">
                         <select
                           aria-label="Kadencja"
@@ -1316,129 +1344,168 @@ const TaskEditor = ({
                   ) : (
                     <p className="mb-4 text-xs text-muted">Brak relacji.</p>
                   )}
-                  <div className="rounded-2xl border border-line bg-panel p-3.5 sm:p-4">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Ten task</p>
-                    <p className="mt-1 break-words text-sm font-semibold text-ink">{task.title}</p>
-                    <label className="mt-4 block">
-                      <span className={labelClass}>Relacja</span>
-                      <select
-                        value={relationKind}
-                        onChange={(event) => setRelationKind(event.target.value as RelationChoice)}
-                        aria-label="Rodzaj relacji"
-                        className={`${fieldClass} py-2.5`}
-                      >
-                        {relationChoices.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <div className="mt-4">
-                      <span className={labelClass}>Zadanie docelowe</span>
-                      {selectedTarget ? (
-                        <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
-                            Wybrany task docelowy
-                          </p>
-                          <div className="mt-1 flex items-center justify-between gap-3">
-                            <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink">
-                              {selectedTarget.title}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setRelationTarget('')
-                                setRelationQuery('')
-                              }}
-                              className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-accent transition hover:bg-panel"
-                            >
-                              Zmień
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <>
-                          <input
-                            value={relationQuery}
-                            onChange={(event) => setRelationQuery(event.target.value)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') event.preventDefault()
-                            }}
-                            placeholder="Szukaj zadania..."
-                            aria-label="Szukaj zadania do relacji"
-                            className={`${fieldClass} py-2.5`}
-                          />
-                          {relationSearch ? (
-                            <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-line bg-paper p-1.5">
-                              {relationMatches.map((candidate) => {
-                                let meta = ''
-                                if (candidate.status === 'done') meta = 'Zrobione'
-                                else if (candidate.status === 'in_progress') meta = 'W trakcie'
-                                else if (candidate.due_at) meta = formatLocalDate(candidate.due_at)
-                                return (
-                                  <button
-                                    key={candidate.id}
-                                    type="button"
-                                    data-relation-result={candidate.id}
-                                    onClick={() => setRelationTarget(candidate.id)}
-                                    className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-2 text-left text-sm text-ink transition hover:border-line hover:bg-panel"
-                                  >
-                                    <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
-                                    {meta ? <span className="shrink-0 text-[11px] text-muted">{meta}</span> : null}
-                                  </button>
-                                )
-                              })}
-                              {relationMatches.length === 0 ? (
-                                <p className="px-2 py-3 text-xs text-muted">Brak pasujących zadań.</p>
-                              ) : null}
-                            </div>
-                          ) : (
-                            <p className="mt-2 text-xs text-muted">
-                              Wpisz tytuł albo fragment opisu, aby znaleźć zadanie.
+                  {relationFormOpen ? (
+                    <div className="rounded-2xl border border-line bg-panel p-3.5 sm:p-4">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Ten task</p>
+                      <p className="mt-1 break-words text-sm font-semibold text-ink">{task.title}</p>
+                      <label className="mt-4 block">
+                        <span className={labelClass}>Relacja</span>
+                        <select
+                          value={relationKind}
+                          onChange={(event) => setRelationKind(event.target.value as RelationChoice)}
+                          aria-label="Rodzaj relacji"
+                          className={`${fieldClass} py-2.5`}
+                        >
+                          {relationChoices.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="mt-4">
+                        <span className={labelClass}>Zadanie docelowe</span>
+                        {selectedTarget ? (
+                          <div className="rounded-xl border border-accent/40 bg-accent-soft px-3 py-2.5">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-accent">
+                              Wybrany task docelowy
                             </p>
-                          )}
-                        </>
-                      )}
+                            <div className="mt-1 flex items-center justify-between gap-3">
+                              <span className="min-w-0 flex-1 break-words text-sm font-medium text-ink">
+                                {selectedTarget.title}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRelationTarget('')
+                                  setRelationQuery('')
+                                }}
+                                className="shrink-0 rounded-lg px-2 py-1 text-xs font-semibold text-accent transition hover:bg-panel"
+                              >
+                                Zmień
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <input
+                              value={relationQuery}
+                              onChange={(event) => setRelationQuery(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') event.preventDefault()
+                              }}
+                              placeholder="Szukaj zadania..."
+                              aria-label="Szukaj zadania do relacji"
+                              className={`${fieldClass} py-2.5`}
+                            />
+                            {relationSearch ? (
+                              <div className="mt-2 max-h-56 space-y-1 overflow-y-auto rounded-xl border border-line bg-paper p-1.5">
+                                {relationMatches.map((candidate) => {
+                                  let meta = ''
+                                  if (candidate.status === 'done') meta = 'Zrobione'
+                                  else if (candidate.status === 'in_progress') meta = 'W trakcie'
+                                  else if (candidate.due_at) meta = formatLocalDate(candidate.due_at)
+                                  return (
+                                    <button
+                                      key={candidate.id}
+                                      type="button"
+                                      data-relation-result={candidate.id}
+                                      onClick={() => setRelationTarget(candidate.id)}
+                                      className="flex min-h-11 w-full items-center gap-2 rounded-lg border border-transparent px-2.5 py-2 text-left text-sm text-ink transition hover:border-line hover:bg-panel"
+                                    >
+                                      <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
+                                      {meta ? <span className="shrink-0 text-[11px] text-muted">{meta}</span> : null}
+                                    </button>
+                                  )
+                                })}
+                                {relationMatches.length === 0 ? (
+                                  <p className="px-2 py-3 text-xs text-muted">Brak pasujących zadań.</p>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <p className="mt-2 text-xs text-muted">
+                                Wpisz tytuł albo fragment opisu, aby znaleźć zadanie.
+                              </p>
+                            )}
+                          </>
+                        )}
+                      </div>
+                      <div className="mt-4 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleAddRelation()
+                          }}
+                          disabled={relationBusy || !relationTarget}
+                          className={`${secondaryButton} flex-1 px-4 py-2.5`}
+                        >
+                          {relationBusy ? 'Dodaję...' : 'Zapisz relację'}
+                        </button>
+                        <button type="button" onClick={closeRelationForm} className={secondaryButton}>
+                          Anuluj
+                        </button>
+                      </div>
                     </div>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        void handleAddRelation()
-                      }}
-                      disabled={relationBusy || !relationTarget}
-                      className={`${secondaryButton} mt-4 w-full px-4 py-2.5`}
+                      onClick={() => setRelationFormOpen(true)}
+                      className={`${secondaryButton} w-full px-4 py-2.5`}
                     >
-                      {relationBusy ? 'Dodaję...' : 'Dodaj relację'}
+                      Dodaj relację
                     </button>
-                  </div>
+                  )}
                 </section>
 
                 <section className="rounded-2xl border border-line bg-paper/40 p-4 sm:p-5">
                   <p className="text-sm font-semibold">Follow-up</p>
                   <p className="mt-1 text-xs leading-relaxed text-muted">
-                    Utwórz następne zadanie w Inboxie. Otworzy się od razu i otrzyma relację „następuje po” z
-                    bieżącym zadaniem.
+                    Utwórz następne zadanie w Inboxie i zamknij bieżące. Nowe zadanie dostanie te same tagi i
+                    relację „następuje po”, a edytor przełączy się na nie.
                   </p>
-                  <label className="mt-4 block">
-                    <span className={labelClass}>Tytuł następnego zadania</span>
-                    <input
-                      value={followUpTitle}
-                      onChange={(event) => setFollowUpTitle(event.target.value)}
-                      placeholder="Następne zadanie..."
-                      className={`${fieldClass} w-full py-2.5`}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleFollowUp()
-                    }}
-                    disabled={followUpBusy || !followUpTitle.trim()}
-                    className={`${secondaryButton} mt-3 w-full px-4 py-2.5`}
-                  >
-                    {followUpBusy ? 'Tworzę...' : 'Utwórz następne'}
-                  </button>
+                  {followUpFormOpen ? (
+                    <div className="mt-4">
+                      <label className="block">
+                        <span className={labelClass}>Tytuł następnego zadania</span>
+                        <input
+                          value={followUpTitle}
+                          onChange={(event) => setFollowUpTitle(event.target.value)}
+                          placeholder="Następne zadanie..."
+                          className={`${fieldClass} w-full py-2.5`}
+                        />
+                      </label>
+                      <div className="mt-3 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void handleFollowUp()
+                          }}
+                          disabled={followUpBusy || !followUpTitle.trim()}
+                          className={`${secondaryButton} flex-1 px-4 py-2.5`}
+                        >
+                          {followUpBusy ? 'Tworzę...' : 'Utwórz następne'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFollowUpFormOpen(false)
+                            setFollowUpTitle('')
+                          }}
+                          className={secondaryButton}
+                        >
+                          Anuluj
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setFollowUpFormOpen(true)}
+                      className={`${secondaryButton} mt-3 w-full px-4 py-2.5`}
+                    >
+                      Dodaj follow-up
+                    </button>
+                  )}
                 </section>
 
                 <section className="rounded-2xl border border-line bg-paper/40 p-4">
@@ -1457,24 +1524,45 @@ const TaskEditor = ({
                   ) : (
                     <p className="mb-3 text-xs text-muted">Brak komentarzy.</p>
                   )}
-                  <div className="flex gap-2">
-                    <input
-                      value={commentBody}
-                      onChange={(event) => setCommentBody(event.target.value)}
-                      placeholder="Dodaj komentarz..."
-                      className={`${fieldClass} min-w-0 flex-1 py-2`}
-                    />
+                  {commentFormOpen ? (
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        value={commentBody}
+                        onChange={(event) => setCommentBody(event.target.value)}
+                        placeholder="Dodaj komentarz..."
+                        aria-label="Dodaj komentarz"
+                        className={`${fieldClass} min-w-0 flex-1 py-2`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleAddComment()
+                        }}
+                        disabled={commentBusy || !commentBody.trim()}
+                        className={secondaryButton}
+                      >
+                        {commentBusy ? 'Dodaję...' : 'Dodaj'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCommentFormOpen(false)
+                          setCommentBody('')
+                        }}
+                        className={secondaryButton}
+                      >
+                        Anuluj
+                      </button>
+                    </div>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        void handleAddComment()
-                      }}
-                      disabled={commentBusy || !commentBody.trim()}
-                      className={secondaryButton}
+                      onClick={() => setCommentFormOpen(true)}
+                      className={`${secondaryButton} w-full px-4 py-2.5`}
                     >
-                      {commentBusy ? 'Dodaję...' : 'Dodaj'}
+                      Dodaj komentarz
                     </button>
-                  </div>
+                  )}
                 </section>
 
                 <section data-testid="task-history" className="rounded-2xl border border-line bg-paper/40 p-4">
@@ -1543,7 +1631,7 @@ const TaskEditor = ({
               </p>
             ) : null}
 
-            <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-line bg-paper/70 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
+            <footer className="flex shrink-0 items-center border-t border-line bg-paper/70 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
               <button
                 type="button"
                 onClick={() => {
@@ -1554,15 +1642,6 @@ const TaskEditor = ({
               >
                 Usuń
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void flushAndClose()
-                }}
-                className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover"
-              >
-                Gotowe
-              </button>
             </footer>
           </>
         )}
@@ -1572,16 +1651,24 @@ const TaskEditor = ({
             data-testid="completion-prompt"
             role="alertdialog"
             aria-modal="true"
-            aria-label="Zakończ powtarzalne zadanie"
+            aria-label={draft.recurrenceKind !== 'none' ? 'Zakończ powtarzalne zadanie' : 'Zakończ zadanie'}
             className="absolute inset-0 z-30 flex items-end justify-center bg-ink/40 p-4 backdrop-blur-[2px] sm:items-center"
           >
             <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-4 shadow-2xl sm:p-5">
-              <h3 className="text-base font-semibold text-ink">Zakończ powtarzalne zadanie</h3>
+              <h3 className="text-base font-semibold text-ink">
+                {draft.recurrenceKind !== 'none' ? 'Zakończ powtarzalne zadanie' : 'Zakończ zadanie'}
+              </h3>
               <p className="mt-1 text-sm leading-relaxed text-muted">
-                Wybierz rozwiązanie.{' '}
-                {completionPrompt.resolution === 'completed'
-                  ? 'Po zapisaniu powstanie następne zadanie z kadencji.'
-                  : 'Kadencja nie utworzy następnego zadania.'}
+                {draft.recurrenceKind !== 'none' ? (
+                  <>
+                    Wybierz rozwiązanie.{' '}
+                    {completionPrompt.resolution === 'completed'
+                      ? 'Po zapisaniu powstanie następne zadanie z kadencji.'
+                      : 'Kadencja nie utworzy następnego zadania.'}
+                  </>
+                ) : (
+                  'Zadanie zostanie oznaczone jako zrobione po potwierdzeniu.'
+                )}
               </p>
               <label className="mt-3 block">
                 <span className={labelClass}>Resolution</span>

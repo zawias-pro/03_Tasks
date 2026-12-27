@@ -2,7 +2,7 @@ import { db } from '../db.ts'
 import { createId } from '../lib/id.ts'
 import type { LocalRelation, LocalTag, LocalTask, RelationChoice } from '../model.ts'
 import { enqueue } from '../outbox.ts'
-import { createTask } from './local.ts'
+import { createTask, updateTask } from './local.ts'
 import { resolveRelation } from './relationKinds.ts'
 
 const createTag = async (workspace: string, name: string) => {
@@ -60,8 +60,12 @@ const deleteRelation = async (id: string) => {
 const createFollowUp = async (task: LocalTask, title: string) => {
   const trimmed = title.trim()
   if (!trimmed) throw new Error('Tytuł następnego zadania nie może być pusty.')
-  const nextTask = await createTask(task.workspace, trimmed)
-  await createRelation(task.workspace, nextTask.id, task.id, 'follows')
+  const latest = (await db.tasks.get(task.id)) ?? task
+  const nextTask = await createTask(latest.workspace, trimmed, { tags: [...(latest.tags ?? [])] })
+  await createRelation(latest.workspace, nextTask.id, latest.id, 'follows')
+  if (latest.status !== 'done') {
+    await updateTask(latest.id, { status: 'done', resolution: 'completed' })
+  }
   return nextTask
 }
 

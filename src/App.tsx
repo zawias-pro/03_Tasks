@@ -1,6 +1,7 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LoginForm } from './auth/LoginForm.tsx'
+import { SettingsView } from './SettingsView.tsx'
 import { db } from './db.ts'
 import { formatLocalDate, formatLocalDateTime, localDateKey } from './lib/dates.ts'
 import { errorMessage } from './lib/errors.ts'
@@ -17,17 +18,18 @@ import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/loc
 import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
 import { tagTone } from './ui.ts'
 
-type View = 'inbox' | 'today' | 'available' | 'timeline' | 'all' | 'deleted'
+type View = 'inbox' | 'today' | 'cadence' | 'timeline' | 'all' | 'deleted' | 'search' | 'settings'
 type SortField = 'title' | 'created' | 'updated'
 type SortDirection = 'asc' | 'desc'
 type IconName =
   | 'inbox'
   | 'today'
-  | 'available'
+  | 'cadence'
   | 'terms'
   | 'all'
   | 'deleted'
   | 'search'
+  | 'settings'
   | 'close'
   | 'plus'
   | 'logout'
@@ -60,10 +62,18 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M9 15l2 2 4-4" />
     </>
   ),
-  available: (
+  cadence: (
     <>
-      <circle cx="12" cy="12" r="8" />
-      <path d="M12 8v4l3 2" />
+      <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" />
+      <path d="M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16" />
+      <path d="M20 20v-4h-4" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 7h10M4 12h16M4 17h7" />
+      <circle cx="17" cy="7" r="2" />
+      <circle cx="14" cy="17" r="2" />
     </>
   ),
   terms: (
@@ -134,14 +144,15 @@ const Icon = ({ name, className = 'size-4' }: { name: IconName; className?: stri
 const viewLabels: Record<View, string> = {
   inbox: 'Inbox',
   today: 'Today',
-  available: 'Dostępne teraz',
+  cadence: 'Kadencje',
   timeline: 'Timeline',
   all: 'Wszystkie zadania',
   deleted: 'Usunięte',
+  search: 'Szukaj',
+  settings: 'Ustawienia',
 }
 
-const headingFor = (query: string, tagName: string, view: View) => {
-  if (query) return 'Szukaj'
+const headingFor = (tagName: string, view: View) => {
   if (tagName) return `Tag: ${tagName}`
   return viewLabels[view]
 }
@@ -149,10 +160,12 @@ const headingFor = (query: string, tagName: string, view: View) => {
 const viewIcons: Record<View, IconName> = {
   inbox: 'inbox',
   today: 'today',
-  available: 'available',
+  cadence: 'cadence',
   timeline: 'terms',
   all: 'all',
   deleted: 'deleted',
+  search: 'search',
+  settings: 'settings',
 }
 
 const timelineDayLabel = (dateKey: string, todayKey: string, tomorrowKey: string) => {
@@ -268,7 +281,6 @@ const App = () => {
   const [showEvents, setShowEvents] = useState(false)
   const [sortField, setSortField] = useState<SortField>('created')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
-  const [searchOpen, setSearchOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [tagsOpen, setTagsOpen] = useState(false)
   const [tagSheetQuery, setTagSheetQuery] = useState('')
@@ -376,13 +388,24 @@ const App = () => {
       if (editing) return
       if (event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
         event.preventDefault()
-        if (window.matchMedia('(max-width: 767px)').matches) setSearchOpen(true)
+        setView('search')
+        setSelectedTagId('')
+        setMenuOpen(false)
+        setTagsOpen(false)
+        setCaptureOpen(false)
+        setSearch('')
         window.setTimeout(() => searchRef.current?.focus(), 0)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  useEffect(() => {
+    if (view !== 'search') return
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 0)
+    return () => window.clearTimeout(timer)
+  }, [view])
 
   useEffect(() => {
     if (!workspaceId || !online) return
@@ -513,7 +536,6 @@ const App = () => {
     setSearch('')
     setShowDone(false)
     setShowEvents(false)
-    setSearchOpen(false)
     setMenuOpen(false)
     setTagsOpen(false)
     setTagSheetQuery('')
@@ -559,7 +581,6 @@ const App = () => {
       setView('inbox')
       setSelectedTagId('')
       setSearch('')
-      setSearchOpen(false)
       setMenuOpen(false)
       setTagsOpen(false)
       setHighlightId(task.id)
@@ -609,13 +630,12 @@ const App = () => {
 
   const inboxCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && task.inbox).length
   const todayCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && task.in_today).length
-  const availableCount = tasks.filter(
+  const cadenceCount = tasks.filter(
     (task) =>
       !task.deleted_at &&
       kindVisible(task) &&
       !expiredDone(task) &&
-      task.available_from &&
-      localDateKey(task.available_from) <= today,
+      (task.recurrence_kind ?? 'none') !== 'none',
   ).length
   const timelineCount = tasks.filter(
     (task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && Boolean(task.due_at),
@@ -632,8 +652,8 @@ const App = () => {
   }
 
   const visibleTasks = tasks.filter((task) => {
-    if (query) {
-      if (task.deleted_at) return false
+    if (view === 'search') {
+      if (!query || task.deleted_at) return false
       if (!kindVisible(task)) return false
       if (task.status === 'done' && !showDone) return false
       return matchesQuery(task)
@@ -649,10 +669,9 @@ const App = () => {
     }
     if (view === 'inbox') return task.inbox
     if (view === 'today') return task.in_today
-    if (view === 'available') {
-      return Boolean(task.available_from) && localDateKey(task.available_from) <= today
-    }
+    if (view === 'cadence') return (task.recurrence_kind ?? 'none') !== 'none'
     if (view === 'timeline') return Boolean(task.due_at)
+    if (view === 'settings') return false
     return true
   })
 
@@ -669,7 +688,11 @@ const App = () => {
   tomorrowDate.setDate(tomorrowDate.getDate() + 1)
   const tomorrow = localDateKey(tomorrowDate)
   const timelineGroups: Array<{ key: string; label: string; tasks: LocalTask[] }> = []
-  const showTimeline = view === 'timeline' && !query
+  const showTimeline = view === 'timeline'
+  let emptyListMessage = 'Brak zadań w tym widoku.'
+  if (view === 'search') emptyListMessage = query ? 'Brak pasujących zadań.' : 'Wpisz frazę, aby wyszukać zadania.'
+  else if (view === 'deleted') emptyListMessage = 'Brak usuniętych zadań.'
+  else if (view === 'cadence') emptyListMessage = 'Brak zadań z kadencją.'
   if (showTimeline) {
     const sorted = [...visibleTasks].sort(
       (left, right) => left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pl'),
@@ -696,23 +719,27 @@ const App = () => {
     return 'text-muted'
   }
 
-  const tabs: Array<{ id: View; label: string; count: number }> = [
-    { id: 'inbox', label: 'Inbox', count: inboxCount },
-    { id: 'today', label: 'Today', count: todayCount },
-    { id: 'available', label: 'Dostępne teraz', count: availableCount },
-    { id: 'timeline', label: 'Timeline', count: timelineCount },
-    { id: 'all', label: 'Wszystkie', count: allCount },
-    { id: 'deleted', label: 'Usunięte', count: deletedCount },
+  type SidebarTab = { id: View; label: string; count?: number }
+  const allTabs: SidebarTab[] = [
+    { id: 'inbox', label: viewLabels.inbox, count: inboxCount },
+    { id: 'today', label: viewLabels.today, count: todayCount },
+    { id: 'cadence', label: viewLabels.cadence, count: cadenceCount },
+    { id: 'timeline', label: viewLabels.timeline, count: timelineCount },
+    { id: 'all', label: viewLabels.all, count: allCount },
+    { id: 'search', label: viewLabels.search, count: view === 'search' ? orderedTasks.length : 0 },
+    { id: 'deleted', label: viewLabels.deleted, count: deletedCount },
   ]
-  const secondaryTabs = tabs.filter((tab) => !bottomViewIds.includes(tab.id))
-  const bottomTabs = tabs.filter((tab) => bottomViewIds.includes(tab.id))
+  const primaryTabs = allTabs.filter((tab) => tab.id !== 'deleted')
+  const menuTabs = allTabs.filter((tab) => !bottomViewIds.includes(tab.id))
+  const bottomTabs = allTabs.filter((tab) => bottomViewIds.includes(tab.id))
   const syncLabel = syncLabelFor(online, pending, syncMessage)
   const syncState = syncStateFor(online, pending, syncMessage)
   const syncNeedsAttention = syncState !== 'synced'
-  const heading = headingFor(query, selectedTag?.name ?? '', view)
+  const heading = headingFor(selectedTag?.name ?? '', view)
   const tagsActive = tagsOpen || Boolean(selectedTagId)
   const menuActive = menuOpen || (!bottomViewIds.includes(view) && !selectedTagId)
   const email = pb.authStore.record?.email ?? ''
+  const showCaptureForm = view === 'inbox' && !selectedTagId
 
   const navigate = (nextView: View) => {
     setView(nextView)
@@ -721,7 +748,6 @@ const App = () => {
     setTagsOpen(false)
     setCaptureOpen(false)
     setSearch('')
-    setSearchOpen(false)
   }
 
   const selectTag = (tagId: string) => {
@@ -732,12 +758,6 @@ const App = () => {
     setCaptureOpen(false)
     setTagSheetQuery('')
     setSearch('')
-    setSearchOpen(false)
-  }
-
-  const closeMobileSearch = () => {
-    setSearch('')
-    setSearchOpen(false)
   }
 
   const closeEditor = () => {
@@ -760,6 +780,8 @@ const App = () => {
             'Kontynuować?',
           ].join('\n')
           if (!window.confirm(message)) return
+        } else if (!window.confirm(`Oznaczyć zadanie „${task.title}” jako wykonane?`)) {
+          return
         }
         await updateTask(task.id, { status: 'done', resolution: 'completed' })
       }
@@ -773,9 +795,12 @@ const App = () => {
     const dueState = dueStateFor(dueDate, task.status, today)
     const highlighted = task.id === highlightId
     const done = task.status === 'done'
+    const unavailable =
+      view === 'cadence' && Boolean(task.available_from) && localDateKey(task.available_from) > today
     let rowSurface = ''
     if (done) rowSurface = 'bg-paper/50'
     if (highlighted) rowSurface = 'bg-accent-soft/60 ring-1 ring-inset ring-accent/25'
+    if (unavailable) rowSurface += ' opacity-50'
     let circleClass = 'border-muted/40 text-transparent'
     if (done) circleClass = 'border-ok bg-ok text-white'
     else if (task.status === 'in_progress') circleClass = 'border-accent text-accent'
@@ -807,6 +832,7 @@ const App = () => {
           type="button"
           data-status={task.status}
           data-highlighted={highlighted ? 'true' : undefined}
+          data-unavailable={unavailable ? 'true' : undefined}
           onClick={() => setSelectedId(task.id)}
           className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left transition hover:text-accent md:px-3"
         >
@@ -842,8 +868,8 @@ const App = () => {
 
   return (
     <div className="flex min-h-dvh text-ink">
-      <aside className="sticky top-0 hidden h-dvh w-72 shrink-0 flex-col bg-forest text-cream md:flex">
-        <div className="px-5 pb-4 pt-6">
+      <aside className="sticky top-0 hidden h-dvh w-80 shrink-0 flex-col bg-forest text-cream md:flex">
+        <div className="px-5 pb-3 pt-5">
           <div className="flex items-center gap-2.5">
             <span className="grid size-8 place-items-center rounded-xl bg-accent text-xs font-bold text-white">03</span>
             <div>
@@ -853,15 +879,15 @@ const App = () => {
           </div>
         </div>
 
-        <nav className="space-y-1 px-3" aria-label="Widoki">
-          {tabs.map((tab) => {
+        <nav className="space-y-0.5 px-3" aria-label="Widoki">
+          {primaryTabs.map((tab) => {
             const active = view === tab.id && !selectedTagId
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => navigate(tab.id)}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition ${
                   active ? 'bg-forest-hover text-white' : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
                 }`}
               >
@@ -872,14 +898,14 @@ const App = () => {
                     active ? 'bg-cream/15 text-cream' : 'bg-cream/5 text-sage'
                   }`}
                 >
-                  {tab.count}
+                  {tab.count ?? 0}
                 </span>
               </button>
             )
           })}
         </nav>
 
-        <div className="mt-6 flex min-h-0 flex-1 flex-col px-3">
+        <div className="mt-4 flex min-h-0 flex-1 flex-col px-3">
           <div className="flex items-center justify-between px-3 pb-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sage">Tagi</span>
             <span className="text-[10px] text-sage/80">{orderedTags.length}</span>
@@ -893,7 +919,7 @@ const App = () => {
                   key={tag.id}
                   type="button"
                   onClick={() => selectTag(tag.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm transition ${
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition ${
                     active ? 'bg-forest-hover text-white' : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
                   }`}
                 >
@@ -909,7 +935,24 @@ const App = () => {
           </div>
         </div>
 
-        <div className="shrink-0 space-y-2 border-t border-white/10 px-5 py-4">
+        <div className="shrink-0 border-t border-white/10 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => navigate('deleted')}
+            aria-label="Usunięte"
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left text-xs transition ${
+              view === 'deleted' && !selectedTagId
+                ? 'bg-forest-hover text-white'
+                : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
+            }`}
+          >
+            <Icon name="deleted" className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{viewLabels.deleted}</span>
+            <span className="text-[10px] tabular-nums text-sage/80">{deletedCount}</span>
+          </button>
+        </div>
+
+        <div className="shrink-0 space-y-2 border-t border-white/10 px-5 py-3">
           <p className="truncate text-xs text-cream">{email}</p>
           <div className="flex flex-wrap gap-2">
             {pushAvailable ? (
@@ -929,6 +972,18 @@ const App = () => {
             ) : null}
             <button
               type="button"
+              onClick={() => navigate('settings')}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                view === 'settings'
+                  ? 'border-white/25 bg-forest-hover text-cream'
+                  : 'border-white/15 text-sage hover:bg-forest-hover hover:text-cream'
+              }`}
+            >
+              <Icon name="settings" className="size-3.5" />
+              Ustawienia
+            </button>
+            <button
+              type="button"
               onClick={handleLogout}
               className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] font-medium text-sage transition hover:bg-forest-hover hover:text-cream"
             >
@@ -942,48 +997,18 @@ const App = () => {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/95 backdrop-blur">
           <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-2.5 sm:px-6 md:py-3 lg:px-10">
-            <div className={`${searchOpen ? 'hidden' : 'flex'} min-w-0 flex-1 items-center gap-2 md:hidden`}>
+            <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
               <div className="min-w-0">
                 <h1 className="truncate text-base font-semibold tracking-tight text-ink">{heading}</h1>
-                <p className="text-[10px] text-muted">
-                  {visibleTasks.length} {pluralTasks(visibleTasks.length)}
-                </p>
+                {view !== 'settings' ? (
+                  <p className="text-[10px] text-muted">
+                    {visibleTasks.length} {pluralTasks(visibleTasks.length)}
+                  </p>
+                ) : null}
               </div>
             </div>
 
-            <div className={`${searchOpen ? 'flex' : 'hidden'} min-w-0 flex-1 items-center md:flex`}>
-              <div className="relative w-full">
-                <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                <input
-                  ref={searchRef}
-                  value={search}
-                  onChange={(event) => {
-                    const next = event.target.value
-                    setSearch(next)
-                    if (next.trim()) setSelectedTagId('')
-                  }}
-                  placeholder="Szukaj zadań..."
-                  aria-label="Szukaj zadań"
-                  className="w-full rounded-xl border border-line bg-panel/90 py-2 pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15"
-                />
-                {search ? (
-                  <button
-                    type="button"
-                    onClick={() => setSearch('')}
-                    aria-label="Wyczyść wyszukiwanie"
-                    className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-paper hover:text-ink"
-                  >
-                    <Icon name="close" className="size-3.5" />
-                  </button>
-                ) : (
-                  <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-paper px-1.5 py-0.5 text-[10px] font-medium text-muted md:block">
-                    /
-                  </kbd>
-                )}
-              </div>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <span
                 data-sync-state={syncState}
                 title={syncLabel}
@@ -995,18 +1020,6 @@ const App = () => {
                 <span className={`size-2 rounded-full ${syncDotClasses[syncState]}`} />
                 {syncNeedsAttention ? <span>{syncLabel}</span> : null}
               </span>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (searchOpen) closeMobileSearch()
-                  else setSearchOpen(true)
-                }}
-                aria-label={searchOpen ? 'Zamknij wyszukiwanie' : 'Szukaj'}
-                className="grid size-9 place-items-center rounded-xl border border-line bg-panel text-muted transition hover:text-ink md:hidden"
-              >
-                <Icon name={searchOpen ? 'close' : 'search'} className="size-4" />
-              </button>
 
               <button
                 type="button"
@@ -1024,181 +1037,218 @@ const App = () => {
           <div className="hidden items-end justify-between gap-4 md:flex">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-ink">{heading}</h1>
-              <p className="mt-1 text-sm text-muted">
-                {visibleTasks.length} {pluralTasks(visibleTasks.length)}
-              </p>
-            </div>
-          </div>
-
-          <form
-            onSubmit={handleCapture}
-            className="mt-1 hidden items-center gap-2 rounded-2xl border border-line bg-panel p-1 shadow-[0_2px_10px_rgba(28,25,23,0.04)] md:mt-4 md:flex md:p-1.5"
-          >
-            <input
-              value={capture}
-              onChange={(event) => setCapture(event.target.value)}
-              placeholder="Co masz do zrobienia?"
-              aria-label="Nowe zadanie"
-              enterKeyHint="done"
-              disabled={!workspaceId}
-              className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-sm text-ink outline-none placeholder:text-muted/70 disabled:opacity-50 md:py-2 md:text-[15px]"
-            />
-            <button
-              type="submit"
-              disabled={captureBusy || !capture.trim() || !workspaceId}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 md:px-3.5 md:py-2"
-            >
-              <Icon name="plus" className="size-4" />
-              Dodaj
-            </button>
-          </form>
-
-          {error ? (
-            <p className="mt-4 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">{error}</p>
-          ) : null}
-
-          {query ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-              <span>Szukam we wszystkich zadaniach</span>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
-                  <input
-                    type="checkbox"
-                    checked={showDone}
-                    onChange={(event) => setShowDone(event.target.checked)}
-                    className="size-3.5 accent-[#c96f2e]"
-                  />
-                  Pokaż zrobione
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
-                  <input
-                    type="checkbox"
-                    checked={showEvents}
-                    onChange={(event) => setShowEvents(event.target.checked)}
-                    className="size-3.5 accent-[#c96f2e]"
-                  />
-                  Pokaż wydarzenia
-                </label>
-              </div>
-            </div>
-          ) : null}
-
-          {!query && selectedTag ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-              <button
-                type="button"
-                onClick={() => setSelectedTagId('')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1.5 font-medium text-accent"
-              >
-                <span className={`size-1.5 rounded-full ${tagTone(selectedTag.name).dot}`} />
-                {selectedTag.name}
-                <Icon name="close" className="size-3" />
-              </button>
-            </div>
-          ) : null}
-
-          {!query && view === 'all' ? (
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-              <span>Zrobione znikają po 24 godzinach</span>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
-                  <input
-                    type="checkbox"
-                    checked={showDone}
-                    onChange={(event) => setShowDone(event.target.checked)}
-                    className="size-3.5 accent-[#c96f2e]"
-                  />
-                  Pokaż zrobione
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
-                  <input
-                    type="checkbox"
-                    checked={showEvents}
-                    onChange={(event) => setShowEvents(event.target.checked)}
-                    className="size-3.5 accent-[#c96f2e]"
-                  />
-                  Pokaż wydarzenia
-                </label>
-              </div>
-            </div>
-          ) : null}
-
-          {!query && view === 'timeline' ? (
-            <div className="mt-3 flex items-center justify-end text-xs text-muted">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
-                <input
-                  type="checkbox"
-                  checked={showEvents}
-                  onChange={(event) => setShowEvents(event.target.checked)}
-                  className="size-3.5 accent-[#c96f2e]"
-                />
-                Pokaż wydarzenia
-              </label>
-            </div>
-          ) : null}
-
-          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="sort-controls">
-            <label className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink">
-              <span>Sortuj</span>
-              <select
-                value={sortField}
-                onChange={(event) => setSortField(event.target.value as SortField)}
-                aria-label="Sortuj zadania"
-                className="bg-transparent text-xs font-medium text-ink outline-none"
-              >
-                <option value="title">Alfabetycznie</option>
-                <option value="created">Data utworzenia</option>
-                <option value="updated">Data ostatniej zmiany</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              onClick={() => setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}
-              aria-label="Kierunek sortowania"
-              data-sort-direction={sortDirection}
-              className="inline-flex items-center gap-1 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink transition hover:border-accent/40"
-            >
-              {sortDirection === 'asc' ? 'Rosnąco' : 'Malejąco'}
-              <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
-            </button>
-          </div>
-
-          {showTimeline && timelineGroups.length > 0 ? (
-            <div className="mt-3 space-y-4 md:mt-4 md:space-y-6">
-              {timelineGroups.map((group) => (
-                <section key={group.key} data-timeline-group={group.key}>
-                  <div className="mb-1.5 flex items-center justify-between gap-2 px-1 md:mb-2">
-                    <h2
-                      className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${timelineHeadingClass(group.key)}`}
-                    >
-                      {group.label}
-                    </h2>
-                    <span className="text-[11px] tabular-nums text-muted">{group.tasks.length}</span>
-                  </div>
-                  <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-                    {group.tasks.map(renderTaskCard)}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          ) : null}
-
-          {showTimeline && timelineGroups.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-8 text-center text-sm text-muted md:py-10">
-              Brak zaplanowanych zadań.
-            </p>
-          ) : null}
-
-          {!showTimeline ? (
-            <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel md:mt-4">
-              {orderedTasks.map(renderTaskCard)}
-              {orderedTasks.length === 0 ? (
-                <li className="px-4 py-8 text-center text-sm text-muted md:py-10">
-                  {view === 'deleted' ? 'Brak usuniętych zadań.' : 'Brak zadań w tym widoku.'}
-                </li>
+              {view !== 'settings' ? (
+                <p className="mt-1 text-sm text-muted">
+                  {visibleTasks.length} {pluralTasks(visibleTasks.length)}
+                </p>
               ) : null}
-            </ul>
-          ) : null}
+            </div>
+          </div>
+
+          {view === 'settings' ? (
+            <SettingsView />
+          ) : (
+            <>
+              {showCaptureForm ? (
+                <form
+                  onSubmit={handleCapture}
+                  className="mt-1 hidden items-center gap-2 rounded-2xl border border-line bg-panel p-1 shadow-[0_2px_10px_rgba(28,25,23,0.04)] md:mt-4 md:flex md:p-1.5"
+                >
+                  <input
+                    value={capture}
+                    onChange={(event) => setCapture(event.target.value)}
+                    placeholder="Co masz do zrobienia?"
+                    aria-label="Nowe zadanie"
+                    enterKeyHint="done"
+                    disabled={!workspaceId}
+                    className="min-w-0 flex-1 bg-transparent px-3 py-1.5 text-sm text-ink outline-none placeholder:text-muted/70 disabled:opacity-50 md:py-2 md:text-[15px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={captureBusy || !capture.trim() || !workspaceId}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 md:px-3.5 md:py-2"
+                  >
+                    <Icon name="plus" className="size-4" />
+                    Dodaj
+                  </button>
+                </form>
+              ) : null}
+
+              {error ? (
+                <p className="mt-4 rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
+                  {error}
+                </p>
+              ) : null}
+
+              {view === 'search' ? (
+                <div className="mt-2 md:mt-4" data-testid="search-view">
+                  <div className="relative w-full">
+                    <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+                    <input
+                      ref={searchRef}
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      placeholder="Szukaj zadań..."
+                      aria-label="Szukaj zadań"
+                      className="w-full rounded-xl border border-line bg-panel/90 py-2.5 pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/15"
+                    />
+                    {search ? (
+                      <button
+                        type="button"
+                        onClick={() => setSearch('')}
+                        aria-label="Wyczyść wyszukiwanie"
+                        className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-paper hover:text-ink"
+                      >
+                        <Icon name="close" className="size-3.5" />
+                      </button>
+                    ) : (
+                      <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-line bg-paper px-1.5 py-0.5 text-[10px] font-medium text-muted md:block">
+                        /
+                      </kbd>
+                    )}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                    <span>Szukam we wszystkich zadaniach</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={showDone}
+                          onChange={(event) => setShowDone(event.target.checked)}
+                          className="size-3.5 accent-[#c96f2e]"
+                        />
+                        Pokaż zrobione
+                      </label>
+                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          checked={showEvents}
+                          onChange={(event) => setShowEvents(event.target.checked)}
+                          className="size-3.5 accent-[#c96f2e]"
+                        />
+                        Pokaż wydarzenia
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
+              {selectedTag && view !== 'search' ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTagId('')}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1.5 font-medium text-accent"
+                  >
+                    <span className={`size-1.5 rounded-full ${tagTone(selectedTag.name).dot}`} />
+                    {selectedTag.name}
+                    <Icon name="close" className="size-3" />
+                  </button>
+                </div>
+              ) : null}
+
+              {view === 'all' ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span>Zrobione znikają po 24 godzinach</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={showDone}
+                        onChange={(event) => setShowDone(event.target.checked)}
+                        className="size-3.5 accent-[#c96f2e]"
+                      />
+                      Pokaż zrobione
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                      <input
+                        type="checkbox"
+                        checked={showEvents}
+                        onChange={(event) => setShowEvents(event.target.checked)}
+                        className="size-3.5 accent-[#c96f2e]"
+                      />
+                      Pokaż wydarzenia
+                    </label>
+                  </div>
+                </div>
+              ) : null}
+
+              {view === 'timeline' ? (
+                <div className="mt-3 flex items-center justify-end text-xs text-muted">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={showEvents}
+                      onChange={(event) => setShowEvents(event.target.checked)}
+                      className="size-3.5 accent-[#c96f2e]"
+                    />
+                    Pokaż wydarzenia
+                  </label>
+                </div>
+              ) : null}
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="sort-controls">
+                <label className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink">
+                  <span>Sortuj</span>
+                  <select
+                    value={sortField}
+                    onChange={(event) => setSortField(event.target.value as SortField)}
+                    aria-label="Sortuj zadania"
+                    className="bg-transparent text-xs font-medium text-ink outline-none"
+                  >
+                    <option value="title">Alfabetycznie</option>
+                    <option value="created">Data utworzenia</option>
+                    <option value="updated">Data ostatniej zmiany</option>
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}
+                  aria-label="Kierunek sortowania"
+                  data-sort-direction={sortDirection}
+                  className="inline-flex items-center gap-1 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink transition hover:border-accent/40"
+                >
+                  {sortDirection === 'asc' ? 'Rosnąco' : 'Malejąco'}
+                  <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+                </button>
+              </div>
+
+              {showTimeline && timelineGroups.length > 0 ? (
+                <div className="mt-3 space-y-4 md:mt-4 md:space-y-6">
+                  {timelineGroups.map((group) => (
+                    <section key={group.key} data-timeline-group={group.key}>
+                      <div className="mb-1.5 flex items-center justify-between gap-2 px-1 md:mb-2">
+                        <h2
+                          className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${timelineHeadingClass(group.key)}`}
+                        >
+                          {group.label}
+                        </h2>
+                        <span className="text-[11px] tabular-nums text-muted">{group.tasks.length}</span>
+                      </div>
+                      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+                        {group.tasks.map(renderTaskCard)}
+                      </ul>
+                    </section>
+                  ))}
+                </div>
+              ) : null}
+
+              {showTimeline && timelineGroups.length === 0 ? (
+                <p className="mt-4 rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-8 text-center text-sm text-muted md:py-10">
+                  Brak zaplanowanych zadań.
+                </p>
+              ) : null}
+
+              {!showTimeline ? (
+                <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel md:mt-4">
+                  {orderedTasks.map(renderTaskCard)}
+                  {orderedTasks.length === 0 ? (
+                    <li className="px-4 py-8 text-center text-sm text-muted md:py-10">{emptyListMessage}</li>
+                  ) : null}
+                </ul>
+              ) : null}
+            </>
+          )}
         </main>
       </div>
 
@@ -1228,7 +1278,7 @@ const App = () => {
               <section>
                 <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">Widoki</p>
                 <div className="space-y-1">
-                  {secondaryTabs.map((tab) => (
+                  {menuTabs.map((tab) => (
                     <button
                       key={tab.id}
                       type="button"
@@ -1239,7 +1289,7 @@ const App = () => {
                     >
                       <Icon name={viewIcons[tab.id]} className="size-4 shrink-0" />
                       <span className="min-w-0 flex-1">{tab.label}</span>
-                      <span className="text-xs tabular-nums text-muted">{tab.count}</span>
+                      <span className="text-xs tabular-nums text-muted">{tab.count ?? 0}</span>
                     </button>
                   ))}
                 </div>
@@ -1261,6 +1311,16 @@ const App = () => {
                       {pushButtonLabel(pushReady, pushBusy)}
                     </button>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={() => navigate('settings')}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                      view === 'settings' ? 'border-accent/20 bg-accent-soft text-accent' : 'border-line bg-panel text-muted hover:text-ink'
+                    }`}
+                  >
+                    <Icon name="settings" className="size-3.5" />
+                    Ustawienia
+                  </button>
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -1377,7 +1437,9 @@ const App = () => {
           setMenuOpen(false)
           setTagsOpen(false)
         }}
-        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 grid size-14 place-items-center rounded-full bg-accent text-white shadow-lg shadow-accent/25 transition hover:bg-accent-hover md:hidden"
+        className={`fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 size-14 place-items-center rounded-full bg-accent text-white shadow-lg shadow-accent/25 transition hover:bg-accent-hover md:hidden ${
+          showCaptureForm ? 'grid' : 'hidden'
+        }`}
       >
         <Icon name="plus" className="size-6" />
       </button>
@@ -1403,7 +1465,9 @@ const App = () => {
                 <Icon name={viewIcons[tab.id]} className="size-5" />
                 <span className="flex items-center gap-1">
                   {tab.label}
-                  {tab.count > 0 ? <span className="text-[9px] tabular-nums opacity-70">{tab.count}</span> : null}
+                  {(tab.count ?? 0) > 0 ? (
+                    <span className="text-[9px] tabular-nums opacity-70">{tab.count}</span>
+                  ) : null}
                 </span>
               </button>
             )
@@ -1520,7 +1584,7 @@ const App = () => {
           }}
           onCreateFollowUp={async (task, title) => {
             const nextTask = await createFollowUp(task, title)
-            notify('Dodano następne zadanie')
+            notify('Dodano następne zadanie i zamknięto bieżące')
             return nextTask
           }}
           onCreateComment={async (taskId, body) => {

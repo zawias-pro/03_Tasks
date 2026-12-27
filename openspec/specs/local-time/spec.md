@@ -36,8 +36,8 @@ The app SHALL display due_at and available_from as local calendar dates without 
 - **THEN** the history shows Deadline with 2026-12-31 and not the UTC date 2026-12-30 or a clock time
 
 ### Requirement: Local date boundaries
-The Today view, Dostępne teraz and overdue/today indicators SHALL compare the local calendar day, derived from the user's local time, not the UTC date.
+The Today view, Kadencje availability styling, Timeline dates and overdue/today indicators SHALL compare the local calendar day, derived from the user's local time, not the UTC date.
 
 #### Scenario: Around local midnight
 - **WHEN** the local clock is just after midnight and an instant is still the previous day in UTC
-- **THEN** Today and Dostępne teraz use the new local date and overdue checks compare against it
+- **THEN** Today, Kadencje future-task styling, Timeline and overdue checks use the new local date
