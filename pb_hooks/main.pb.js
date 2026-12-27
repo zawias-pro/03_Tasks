@@ -145,6 +145,7 @@ onRecordCreateRequest((e) => {
         workspace: r.getString("workspace"),
         name: r.getString("name"),
         color: r.getString("color"),
+        deleted_at: r.getString("deleted_at"),
       };
     }
     if (collectionName === "task_relations") {
@@ -285,6 +286,7 @@ onRecordUpdateRequest((e) => {
         workspace: r.getString("workspace"),
         name: r.getString("name"),
         color: r.getString("color"),
+        deleted_at: r.getString("deleted_at"),
       };
     }
     return {
@@ -304,6 +306,10 @@ onRecordUpdateRequest((e) => {
   if (collectionName === "tasks") {
     if (!beforeDeleted && afterDeleted) action = "task.delete";
     if (beforeDeleted && !afterDeleted) action = "task.restore";
+  }
+  if (collectionName === "tags") {
+    if (!beforeDeleted && afterDeleted) action = "tag.delete";
+    if (beforeDeleted && !afterDeleted) action = "tag.restore";
   }
 
   const actor = (ev) => {
@@ -625,6 +631,7 @@ onRecordDeleteRequest((e) => {
         workspace: r.getString("workspace"),
         name: r.getString("name"),
         color: r.getString("color"),
+        deleted_at: r.getString("deleted_at"),
       };
     }
     if (collectionName === "task_relations") {

@@ -6,7 +6,7 @@ Keep an immutable, attributable history of every task change and keep user discu
 ## Requirements
 
 ### Requirement: Append-only audit events
-The server SHALL append an event for every audited mutation: task create and update, soft delete and restore, tag create, relation create and delete, comment create, and cadence task creation. An event SHALL record id, workspace, actor kind, actor id, actor name, source, action, entity, entity id, before state, after state and created timestamp. Cadence-generated task, relation and cadence.created events SHALL identify the system actor. Events SHALL be immutable; update and delete of event records SHALL be refused by API rules.
+The server SHALL append an event for every audited mutation: task create and update, soft delete and restore, tag create and update, soft delete and restore, relation create and delete, comment create, and cadence task creation. An event SHALL record id, workspace, actor kind, actor id, actor name, source, action, entity, entity id, before state, after state and created timestamp. Tag snapshots SHALL include deleted_at, and soft tag deletion and restore SHALL use actions tag.delete and tag.restore while other tag edits stay tags.update. Cadence-generated task, relation and cadence.created events SHALL identify the system actor. Events SHALL be immutable; update and delete of event records SHALL be refused by API rules.
 
 #### Scenario: Task update records before and after
 - **WHEN** a user changes a task's title from A to B
@@ -15,6 +15,10 @@ The server SHALL append an event for every audited mutation: task create and upd
 #### Scenario: Soft delete and restore are audited
 - **WHEN** a user deletes a task and later restores it
 - **THEN** separate delete and restore events are recorded with their actors and timestamps
+
+#### Scenario: Tag soft delete and restore are audited
+- **WHEN** a user soft-deletes a tag and later restores it
+- **THEN** event records with actions tag.delete and tag.restore store the actor, timestamps, the tag name and before_json and after_json with deleted_at changing from empty to a timestamp and back
 
 #### Scenario: Cadence creation is audited on the source task
 - **WHEN** completing a recurring task creates the next task

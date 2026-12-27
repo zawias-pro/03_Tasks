@@ -92,6 +92,7 @@ const normalizeTag = (record: RecordModel): LocalTag => {
     workspace: str(raw.workspace),
     name: str(raw.name),
     color: str(raw.color),
+    deleted_at: str(raw.deleted_at),
   }
 }
 
@@ -229,8 +230,16 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
             workspace: payload.workspace,
             name: payload.name,
             color: payload.color,
+            deleted_at: payload.deleted_at || '',
           })
           await db.tags.put(normalizeTag(created))
+        } else if (operation === 'update') {
+          const updated = await pb.collection('tags').update(payload.id, {
+            name: payload.name,
+            color: payload.color,
+            deleted_at: payload.deleted_at || '',
+          })
+          await db.tags.put(normalizeTag(updated))
         }
       } else if (item.collection === 'relations') {
         const payload = item.payload as LocalRelation

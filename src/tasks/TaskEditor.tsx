@@ -218,6 +218,9 @@ const eventLabel = (event: LocalEvent) => {
   if (event.action === 'task_relations.delete') return 'Usunięto relację'
   if (event.action === 'cadence.created') return 'Utworzono następne zadanie (kadencja)'
   if (event.action === 'tags.create') return 'Utworzono tag'
+  if (event.action === 'tags.update') return 'Zmieniono tag'
+  if (event.action === 'tag.delete' || event.action === 'tags.delete') return 'Usunięto tag'
+  if (event.action === 'tag.restore') return 'Przywrócono tag'
   return event.action
 }
 
@@ -629,9 +632,12 @@ const TaskEditor = ({
         )
     : []
   const sortedTags = [...allTags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
+  const activeSortedTags = sortedTags.filter((tag) => !tag.deleted_at)
   const selectedTagList = sortedTags.filter((tag) => draft.tags.includes(tag.id))
   const tagSearch = tagQuery.trim().toLocaleLowerCase('pl')
-  const filteredTags = sortedTags.filter((tag) => !tagSearch || tag.name.toLocaleLowerCase('pl').includes(tagSearch))
+  const filteredTags = activeSortedTags.filter(
+    (tag) => !tagSearch || tag.name.toLocaleLowerCase('pl').includes(tagSearch),
+  )
   const sortedComments = [...comments].sort((left, right) => left.created.localeCompare(right.created))
   const sortedEvents = [...events].sort((left, right) => right.created.localeCompare(left.created))
   const visibleEvents = historyExpanded ? sortedEvents.slice(0, 40) : sortedEvents.slice(0, 5)
@@ -938,14 +944,37 @@ const TaskEditor = ({
               <div className="space-y-5">
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center gap-2" data-testid="task-tags">
-                    {selectedTagList.map((tag) => (
-                      <span
-                        key={tag.id}
-                        className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${tagTone(tag.name).pill}`}
-                      >
-                        #{tag.name}
-                      </span>
-                    ))}
+                    {selectedTagList.map((tag) =>
+                      tag.deleted_at ? (
+                        <span
+                          key={tag.id}
+                          className="inline-flex min-h-7 items-center gap-1 rounded-full border border-dashed border-line bg-paper px-2.5 py-1 text-xs font-medium text-muted"
+                        >
+                          #{tag.name} (usunięty)
+                          <button
+                            type="button"
+                            aria-label={`Usuń tag ${tag.name} z zadania`}
+                            title="Usuń z zadania"
+                            onClick={() =>
+                              updateDraft((current) => ({
+                                ...current,
+                                tags: current.tags.filter((tagId) => tagId !== tag.id),
+                              }))
+                            }
+                            className="grid size-4 place-items-center rounded-full text-muted transition hover:bg-line hover:text-ink"
+                          >
+                            <CloseIcon className="size-3" />
+                          </button>
+                        </span>
+                      ) : (
+                        <span
+                          key={tag.id}
+                          className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${tagTone(tag.name).pill}`}
+                        >
+                          #{tag.name}
+                        </span>
+                      ),
+                    )}
                     <button
                       type="button"
                       onClick={openTagPicker}
@@ -1772,7 +1801,7 @@ const TaskEditor = ({
                 })}
                 {filteredTags.length === 0 ? (
                   <p className="px-4 py-6 text-center text-sm text-muted">
-                    {sortedTags.length === 0 ? 'Brak tagów.' : 'Brak pasujących tagów.'}
+                    {activeSortedTags.length === 0 ? 'Brak tagów.' : 'Brak pasujących tagów.'}
                   </p>
                 ) : null}
               </div>

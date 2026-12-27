@@ -8,13 +8,20 @@ import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
 import { isDoneExpired } from './lib/visibility.ts'
 import { prepareWorkspace } from './lib/workspace.ts'
-import type { LocalEvent, LocalTask } from './model.ts'
+import type { LocalEvent, LocalTag, LocalTask } from './model.ts'
 import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
 import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
-import { createFollowUp, createRelation, createTag, deleteRelation } from './tasks/relations.ts'
+import {
+  createFollowUp,
+  createRelation,
+  createTag,
+  deleteRelation,
+  restoreTag,
+  softDeleteTag,
+} from './tasks/relations.ts'
 import { tagTone } from './ui.ts'
 
 type View = 'inbox' | 'today' | 'cadence' | 'timeline' | 'all' | 'deleted' | 'search' | 'settings'
@@ -694,18 +701,56 @@ const App = () => {
     }
   }
 
+  const handleRestoreTag = async (id: string) => {
+    try {
+      await restoreTag(id)
+      notify('Przywrócono tag')
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+    }
+  }
+
+  const handleDeleteTag = async (tag: LocalTag) => {
+    const activeCount = tasks.filter(
+      (task) => !task.deleted_at && (task.tags ?? []).includes(tag.id),
+    ).length
+    const deletedCount = tasks.filter(
+      (task) => Boolean(task.deleted_at) && (task.tags ?? []).includes(tag.id),
+    ).length
+    const confirmed = window.confirm(
+      `Usunąć tag „${tag.name}”? Aktywne zadania: ${activeCount}, usunięte: ${deletedCount}. Zniknie z list, ale zadania i historia zostaną.`,
+    )
+    if (!confirmed) return
+    try {
+      await softDeleteTag(tag.id)
+      if (selectedTagId === tag.id) setSelectedTagId('')
+      notify('Usunięto tag', {
+        actionLabel: 'Cofnij',
+        onAction: () => {
+          void handleRestoreTag(tag.id)
+        },
+      })
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+    }
+  }
+
   if (!authReady) {
     return <div className="flex min-h-dvh items-center justify-center text-sm text-muted">Ładowanie...</div>
   }
   if (!userId) return <LoginForm onAuthenticated={handleAuthenticated} />
 
   const tagById = new Map(tags.map((tag) => [tag.id, tag]))
-  const orderedTags = [...tags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
+  const orderedTags = tags
+    .filter((tag) => !tag.deleted_at)
+    .sort((left, right) => left.name.localeCompare(right.name, 'pl'))
   const tagSheetSearch = tagSheetQuery.trim().toLocaleLowerCase('pl')
   const visibleSheetTags = orderedTags.filter(
     (tag) => !tagSheetSearch || tag.name.toLocaleLowerCase('pl').includes(tagSheetSearch),
   )
-  const selectedTag = selectedTagId ? tagById.get(selectedTagId) ?? null : null
+  const selectedTagCandidate = selectedTagId ? tagById.get(selectedTagId) ?? null : null
+  const selectedTag = selectedTagCandidate && !selectedTagCandidate.deleted_at ? selectedTagCandidate : null
+  const activeTagId = selectedTag?.id ?? ''
   const query = normalize(search.trim())
   const expiredDone = (task: LocalTask) => isDoneExpired(task, clock)
   const kindVisible = (task: LocalTask) => showEvents || (task.kind ?? 'task') !== 'event'
@@ -715,6 +760,7 @@ const App = () => {
     if (!kindVisible(task)) continue
     if (!showDone && expiredDone(task)) continue
     for (const tagId of new Set(task.tags ?? [])) {
+      if (tagById.get(tagId)?.deleted_at) continue
       tagCounts.set(tagId, (tagCounts.get(tagId) ?? 0) + 1)
     }
   }
@@ -738,7 +784,10 @@ const App = () => {
 
   const matchesQuery = (task: LocalTask) => {
     if (!query) return true
-    const tagText = (task.tags ?? []).map((tagId) => tagById.get(tagId)?.name ?? '')
+    const tagText = (task.tags ?? []).map((tagId) => {
+      const tag = tagById.get(tagId)
+      return tag && !tag.deleted_at ? tag.name : ''
+    })
     return [task.title, task.description, ...tagText].some((text) => normalize(text).includes(query))
   }
 
@@ -749,7 +798,7 @@ const App = () => {
       if (task.status === 'done' && !showDone) return false
       return matchesQuery(task)
     }
-    if (selectedTagId && !(task.tags ?? []).includes(selectedTagId)) return false
+    if (activeTagId && !(task.tags ?? []).includes(activeTagId)) return false
     if (view === 'deleted') return Boolean(task.deleted_at)
     if (task.deleted_at) return false
     if (!kindVisible(task)) return false
@@ -827,10 +876,10 @@ const App = () => {
   const syncState = syncStateFor(online, pending, syncMessage)
   const syncNeedsAttention = syncState !== 'synced'
   const heading = headingFor(selectedTag?.name ?? '', view)
-  const tagsActive = tagsOpen || Boolean(selectedTagId)
-  const menuActive = menuOpen || (!bottomViewIds.includes(view) && !selectedTagId)
+  const tagsActive = tagsOpen || Boolean(activeTagId)
+  const menuActive = menuOpen || (!bottomViewIds.includes(view) && !activeTagId)
   const email = pb.authStore.record?.email ?? ''
-  const showCaptureForm = view === 'inbox' && !selectedTagId
+  const showCaptureForm = view === 'inbox' && !activeTagId
 
   const navigate = (nextView: View) => {
     setView(nextView)
@@ -938,7 +987,7 @@ const App = () => {
 
         <nav className="shrink-0 space-y-0.5 px-3" aria-label="Widoki">
           {primaryTabs.map((tab) => {
-            const active = view === tab.id && !selectedTagId
+            const active = view === tab.id && !activeTagId
             return (
               <button
                 key={tab.id}
@@ -970,7 +1019,7 @@ const App = () => {
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
             {orderedTags.map((tag) => {
               const tone = tagTone(tag.name)
-              const active = selectedTagId === tag.id
+              const active = activeTagId === tag.id
               return (
                 <button
                   key={tag.id}
@@ -998,7 +1047,7 @@ const App = () => {
             onClick={() => navigate('deleted')}
             aria-label="Usunięte"
             className={`flex w-full items-center gap-3 rounded-xl px-3 py-1.5 text-left text-xs transition ${
-              view === 'deleted' && !selectedTagId
+              view === 'deleted' && !activeTagId
                 ? 'bg-forest-hover text-white'
                 : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
             }`}
@@ -1103,7 +1152,7 @@ const App = () => {
           </div>
 
           {view === 'settings' ? (
-            <SettingsView />
+            <SettingsView tags={orderedTags} tasks={tasks} onDeleteTag={handleDeleteTag} />
           ) : (
             <>
               {showCaptureForm ? (
@@ -1341,7 +1390,7 @@ const App = () => {
                       type="button"
                       onClick={() => navigate(tab.id)}
                       className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left text-sm transition ${
-                        view === tab.id && !selectedTagId ? 'bg-accent-soft text-accent' : 'text-ink hover:bg-paper'
+                        view === tab.id && !activeTagId ? 'bg-accent-soft text-accent' : 'text-ink hover:bg-paper'
                       }`}
                     >
                       <Icon name={viewIcons[tab.id]} className="size-4 shrink-0" />
@@ -1429,7 +1478,7 @@ const App = () => {
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-1">
               {visibleSheetTags.map((tag) => {
                 const tone = tagTone(tag.name)
-                const active = selectedTagId === tag.id
+                const active = activeTagId === tag.id
                 return (
                   <button
                     key={tag.id}
@@ -1521,7 +1570,7 @@ const App = () => {
       >
         <div className="grid grid-cols-5">
           {bottomTabs.map((tab) => {
-            const active = view === tab.id && !selectedTagId && !menuOpen && !tagsOpen
+            const active = view === tab.id && !activeTagId && !menuOpen && !tagsOpen
             return (
               <button
                 key={tab.id}

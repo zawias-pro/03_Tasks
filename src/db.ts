@@ -120,6 +120,23 @@ class TasksDatabase extends Dexie {
             swapLegacyBlocked(item.payload as Record<string, unknown>)
           })
       })
+    this.version(7)
+      .stores({
+        tasks: 'id, workspace, inbox, status, deleted_at, updated',
+        tags: 'id, workspace, name',
+        relations: 'id, workspace, from_task, to_task',
+        comments: 'id, workspace, task, created',
+        events: 'id, workspace, entity, entity_id, created',
+        outbox: '++seq, collection, entityId, operation',
+      })
+      .upgrade(async (transaction) => {
+        await transaction
+          .table<LocalTag>('tags')
+          .toCollection()
+          .modify((tag) => {
+            if (typeof tag.deleted_at !== 'string') tag.deleted_at = ''
+          })
+      })
   }
 }
 

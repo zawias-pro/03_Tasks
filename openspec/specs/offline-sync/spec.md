@@ -12,6 +12,10 @@ The client SHALL keep a complete local copy of the user's tasks, tags, relations
 - **WHEN** the device is offline and the user creates, edits, completes, deletes or restores tasks, tags, relations or comments
 - **THEN** every change is visible immediately and survives a page reload
 
+#### Scenario: Offline tag soft delete syncs
+- **WHEN** the device is offline and the user soft-deletes a tag in Ustawienia
+- **THEN** the tag disappears from active tag lists immediately, the outbox queues its update with deleted_at, and reconnecting sends the update while keeping the tag tombstone and task references
+
 #### Scenario: Installed app opens offline
 - **WHEN** the installed PWA is opened with no network or VPN after a previous successful sign-in
 - **THEN** it opens to the local tasks without an error page

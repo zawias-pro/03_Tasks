@@ -51,15 +51,19 @@ A bot SHALL authenticate with its bt_ token through POST /api/tasks/bot-session 
 - **THEN** the request is refused and no data from the other workspace is returned
 
 ### Requirement: MCP endpoint
-The server SHALL expose Streamable HTTP MCP at /mcp authenticated with a bearer bt_ token. The MCP server SHALL expose tools list_tasks, get_task, create_task, update_task, add_comment, create_relation, list_tags and create_tag. Read tools SHALL be available to read and full bots; write tools SHALL require full permission. list_tasks SHALL default to kind task and accept kind event; create_task and update_task SHALL accept kind task or event.
+The server SHALL expose Streamable HTTP MCP at /mcp authenticated with a bearer bt_ token. The MCP server SHALL expose tools list_tasks, get_task, create_task, update_task, add_comment, create_relation, list_tags, create_tag and delete_tag. Read tools SHALL be available to read and full bots; write tools SHALL require full permission. list_tasks SHALL default to kind task and accept kind event; create_task and update_task SHALL accept kind task or event. list_tags SHALL return active tags by default and include soft-deleted tags only when include_deleted is true; delete_tag SHALL soft-delete a tag in the bot workspace without removing it from tasks or audit history.
 
 #### Scenario: Full bot reads and writes through MCP
 - **WHEN** a full bot calls search or list_tasks and then create_task over /mcp
 - **THEN** the list is scoped to the bot's workspace and the new task is stored with the bot as its audit actor
 
 #### Scenario: Read bot uses a write tool
-- **WHEN** a read bot calls create_task or update_task over MCP
-- **THEN** the call is refused and no task is changed
+- **WHEN** a read bot calls create_task, update_task, create_tag or delete_tag over MCP
+- **THEN** the call is refused and no task or tag is changed
+
+#### Scenario: Full bot lists and deletes a tag over MCP
+- **WHEN** a full bot calls list_tags and delete_tag for a tag in its workspace
+- **THEN** list_tags hides the tag after deletion unless include_deleted is true, the tag row stays for audit and the event names the bot actor
 
 #### Scenario: Missing or invalid token
 - **WHEN** a request to /mcp has no bearer token or an unknown bt_ token

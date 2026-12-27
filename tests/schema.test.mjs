@@ -233,6 +233,76 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
     assert.equal(JSON.parse(eventsAfterRestore[3].before_json).deleted_at, '')
     assert.ok(JSON.parse(eventsAfterRestore[3].after_json).deleted_at)
 
+    const tagHardDelete = await api(`/api/collections/tags/records/${tag.id}`, { method: 'DELETE' }, token)
+    assert.ok([403, 404, 405].includes(tagHardDelete.status), JSON.stringify(tagHardDelete.body))
+    const deletedTaskWithTag = await api(
+      `/api/collections/tasks/records/${task.id}`,
+      { method: 'PATCH', body: JSON.stringify({ deleted_at: '2026-12-24 09:00:00.000Z' }) },
+      token,
+    )
+    assert.equal(deletedTaskWithTag.status, 200, JSON.stringify(deletedTaskWithTag.body))
+    const tagDeleted = await api(
+      `/api/collections/tags/records/${tag.id}`,
+      { method: 'PATCH', body: JSON.stringify({ deleted_at: '2026-12-24 10:00:00.000Z' }) },
+      token,
+    )
+    assert.equal(tagDeleted.status, 200, JSON.stringify(tagDeleted.body))
+    assert.ok(tagDeleted.body.deleted_at)
+    const tagDeleteEvents = await api(
+      `/api/collections/events/records?filter=${encodeURIComponent(`entity = "tags" && entity_id = "${tag.id}" && action = "tag.delete"`)}`,
+      {},
+      token,
+    )
+    assert.equal(tagDeleteEvents.status, 200, JSON.stringify(tagDeleteEvents.body))
+    assert.equal(tagDeleteEvents.body.items.length, 1)
+    assert.equal(JSON.parse(tagDeleteEvents.body.items[0].before_json).deleted_at, '')
+    assert.ok(JSON.parse(tagDeleteEvents.body.items[0].after_json).deleted_at)
+    assert.equal(JSON.parse(tagDeleteEvents.body.items[0].after_json).name, 'Biurko')
+    const taskWithDeletedTag = await api(`/api/collections/tasks/records/${task.id}`, {}, token)
+    assert.equal(taskWithDeletedTag.status, 200)
+    assert.deepEqual(taskWithDeletedTag.body.tags, [tag.id])
+    const replacementTagRes = await api(
+      '/api/collections/tags/records',
+      { method: 'POST', body: JSON.stringify({ workspace: workspace.id, name: 'Biurko' }) },
+      token,
+    )
+    assert.equal(replacementTagRes.status, 200, JSON.stringify(replacementTagRes.body))
+    assert.notEqual(replacementTagRes.body.id, tag.id)
+    assert.equal(replacementTagRes.body.deleted_at, '')
+    const restoreConflict = await api(
+      `/api/collections/tags/records/${tag.id}`,
+      { method: 'PATCH', body: JSON.stringify({ deleted_at: '' }) },
+      token,
+    )
+    assert.equal(restoreConflict.status, 400, JSON.stringify(restoreConflict.body))
+    const replacementDeleted = await api(
+      `/api/collections/tags/records/${replacementTagRes.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ deleted_at: '2026-12-24 11:00:00.000Z' }) },
+      token,
+    )
+    assert.equal(replacementDeleted.status, 200, JSON.stringify(replacementDeleted.body))
+    const tagRestored = await api(
+      `/api/collections/tags/records/${tag.id}`,
+      { method: 'PATCH', body: JSON.stringify({ deleted_at: '' }) },
+      token,
+    )
+    assert.equal(tagRestored.status, 200, JSON.stringify(tagRestored.body))
+    assert.equal(tagRestored.body.deleted_at, '')
+    const tagRestoreEvents = await api(
+      `/api/collections/events/records?filter=${encodeURIComponent(`entity = "tags" && entity_id = "${tag.id}" && action = "tag.restore"`)}`,
+      {},
+      token,
+    )
+    assert.equal(tagRestoreEvents.status, 200, JSON.stringify(tagRestoreEvents.body))
+    assert.equal(tagRestoreEvents.body.items.length, 1)
+    const taskRestoredAgain = await api(
+      `/api/collections/tasks/records/${task.id}`,
+      { method: 'PATCH', body: JSON.stringify({ deleted_at: '' }) },
+      token,
+    )
+    assert.equal(taskRestoredAgain.status, 200, JSON.stringify(taskRestoredAgain.body))
+    assert.deepEqual(taskRestoredAgain.body.tags, [tag.id])
+
     const eventRes = await api(
       '/api/collections/tasks/records',
       {

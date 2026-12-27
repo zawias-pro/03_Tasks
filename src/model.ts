@@ -42,6 +42,7 @@ export type LocalTag = {
   workspace: string
   name: string
   color: string
+  deleted_at: string
 }
 
 export type LocalRelation = {

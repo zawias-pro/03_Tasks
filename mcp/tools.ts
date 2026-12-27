@@ -211,13 +211,15 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
 
   tool(server, 'list_tags', {
     title: 'List tags',
-    description: 'List tags in the bot workspace.',
-  }, async () => {
+    description: 'List active tags in the bot workspace. Set include_deleted=true to include soft-deleted tags.',
+    inputSchema: { include_deleted: z.boolean().optional() },
+  }, async (args: { include_deleted?: boolean }) => {
     const response = (await pbRequest(
       context,
       `/api/collections/tags/records?filter=${encodeURIComponent(`workspace = "${context.bot.workspace}"`)}&sort=name&perPage=200`,
-    )) as { items?: unknown[] }
-    return response.items ?? []
+    )) as { items?: Array<Record<string, unknown>> }
+    const items = response.items ?? []
+    return args.include_deleted ? items : items.filter((item) => !item.deleted_at)
   })
 
   tool(server, 'create_tag', {
@@ -230,6 +232,19 @@ export const registerTools = (server: McpServer, context: McpContext): void => {
       workspace: context.bot.workspace,
       name: args.name,
       color: '',
+      deleted_at: '',
     })
+  })
+
+  tool(server, 'delete_tag', {
+    title: 'Delete tag',
+    description: 'Soft-delete a tag in the bot workspace without removing it from tasks or audit history.',
+    inputSchema: { id: z.string().min(1) },
+  }, async (args: { id: string }) => {
+    requireFull(context)
+    const path = `/api/collections/tags/records/${encodeURIComponent(args.id)}`
+    const tag = (await pbRequest(context, path)) as Record<string, unknown>
+    if (tag.workspace !== context.bot.workspace) throw new Error('Tag należy do innego workspace.')
+    return pbRequest(context, path, 'PATCH', { deleted_at: new Date().toISOString() })
   })
 }

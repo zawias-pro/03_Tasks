@@ -84,15 +84,27 @@ The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only t
 - **THEN** it does not appear in Today unless its Today flag is set
 
 ### Requirement: Tags replace projects
-Tasks SHALL be organised with tags instead of project containers. A task MAY hold multiple tag ids; a tag SHALL have a name unique within a workspace and MAY have a colour. Tag names SHALL be trimmed and non-empty.
+Tasks SHALL be organised with tags instead of project containers. A task MAY hold multiple tag ids; a tag SHALL have a name unique within a workspace among active tags and MAY have a colour. Tag names SHALL be trimmed and non-empty. Tags SHALL be soft-deleted with deleted_at: hard delete SHALL be disabled, and deleting a tag SHALL hide it from navigation, pickers, filters and search while preserving its row, name, task tag ids on active and soft-deleted tasks, and audit history. Creating a tag with the same name as a soft-deleted tag SHALL create a new active tag with a new id. Restoring a soft-deleted tag SHALL clear deleted_at and SHALL be refused while another active tag already uses that name.
 
 #### Scenario: Task carries multiple tags
 - **WHEN** a task is assigned two tags
 - **THEN** both tag ids are stored on the task and both tags filter views independently
 
-#### Scenario: Duplicate tag name
-- **WHEN** a user creates or assigns a tag whose trimmed name already exists in the workspace
-- **THEN** the existing tag is reused instead of creating a duplicate
+#### Scenario: Duplicate active tag name
+- **WHEN** a user creates or assigns a tag whose trimmed name already exists among active tags in the workspace
+- **THEN** the existing active tag is reused instead of creating a duplicate
+
+#### Scenario: Soft-deleted tag stays on a deleted task
+- **WHEN** a tag is soft-deleted while an active or soft-deleted task references it
+- **THEN** the tag row stays in storage, the task keeps its tag id, hard delete of the tag is refused, and restoring the task still resolves the tag name
+
+#### Scenario: Recreate a deleted tag name
+- **WHEN** a user creates a tag whose name matches a soft-deleted tag
+- **THEN** a new active tag is created with a new id while the deleted tag row remains as history
+
+#### Scenario: Restore conflicts with an active tag
+- **WHEN** a soft-deleted tag is restored while another active tag already uses the same name
+- **THEN** the restore is refused and neither tag is changed
 
 ### Requirement: Typed relations without side effects
 Task relations SHALL be reciprocal and SHALL be created from five task-relative choices: relates_to, blocked_by, blocks, follows and followed_by. The server SHALL store canonical kinds relates_to (symmetric), blocks (from the blocking task to the blocked task) and follows (from the later task to the earlier task), swapping endpoints for blocked_by and followed_by. A relation SHALL link two distinct tasks in the same workspace and SHALL be unique for the canonical from_task, to_task and kind triple. Relations SHALL not change task status, priority, resolution or focus flags automatically. Both linked tasks SHALL show the relation with matching reciprocal wording.
