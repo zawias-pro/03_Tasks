@@ -2,6 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'rea
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LoginForm } from './auth/LoginForm.tsx'
 import { SettingsView } from './SettingsView.tsx'
+import { TagsView } from './TagsView.tsx'
 import { db } from './db.ts'
 import { formatLocalDate, formatLocalDateTime, localDateKey } from './lib/dates.ts'
 import { errorMessage } from './lib/errors.ts'
@@ -20,12 +21,14 @@ import {
   createRelation,
   createTag,
   deleteRelation,
+  renameTag,
   restoreTag,
+  setTagColor,
   softDeleteTag,
 } from './tasks/relations.ts'
 import { tagTone } from './ui.ts'
 
-type View = 'inbox' | 'today' | 'cadence' | 'timeline' | 'all' | 'deleted' | 'search' | 'settings'
+type View = 'inbox' | 'today' | 'cadence' | 'timeline' | 'all' | 'tags' | 'deleted' | 'search' | 'settings'
 type SortField = 'title' | 'created' | 'updated'
 type SortDirection = 'asc' | 'desc'
 type TimelineMode = 'list' | 'calendar'
@@ -167,6 +170,7 @@ const viewLabels: Record<View, string> = {
   cadence: 'Kadencje',
   timeline: 'Timeline',
   all: 'Wszystkie zadania',
+  tags: 'Tagi',
   deleted: 'Usunięte',
   search: 'Szukaj',
   settings: 'Ustawienia',
@@ -183,6 +187,7 @@ const viewIcons: Record<View, IconName> = {
   cadence: 'cadence',
   timeline: 'terms',
   all: 'all',
+  tags: 'tags',
   deleted: 'deleted',
   search: 'search',
   settings: 'settings',
@@ -220,6 +225,7 @@ const useBodyScrollLock = (locked: boolean) => {
     const body = document.body
     const html = document.documentElement
     const scrollY = window.scrollY
+    const phone = window.matchMedia('(max-width: 767px)').matches
     const previous = {
       bodyOverflow: body.style.overflow,
       htmlOverflow: html.style.overflow,
@@ -228,10 +234,12 @@ const useBodyScrollLock = (locked: boolean) => {
       bodyWidth: body.style.width,
     }
     html.style.overflow = 'hidden'
-    body.style.overflow = 'hidden'
-    body.style.position = 'fixed'
-    body.style.top = `-${scrollY}px`
-    body.style.width = '100%'
+    if (phone) {
+      body.style.overflow = 'hidden'
+      body.style.position = 'fixed'
+      body.style.top = `-${scrollY}px`
+      body.style.width = '100%'
+    }
     return () => {
       html.style.overflow = previous.htmlOverflow
       body.style.overflow = previous.bodyOverflow
@@ -716,7 +724,7 @@ const App = () => {
     }
   }
 
-  const handleDeleteTag = async (tag: LocalTag) => {
+  const handleArchiveTag = async (tag: LocalTag) => {
     const activeCount = tasks.filter(
       (task) => !task.deleted_at && (task.tags ?? []).includes(tag.id),
     ).length
@@ -724,18 +732,38 @@ const App = () => {
       (task) => Boolean(task.deleted_at) && (task.tags ?? []).includes(tag.id),
     ).length
     const confirmed = window.confirm(
-      `Usunąć tag „${tag.name}”? Aktywne zadania: ${activeCount}, usunięte: ${deletedCount}. Zniknie z list, ale zadania i historia zostaną.`,
+      `Zarchiwizować tag „${tag.name}”? Aktywne zadania: ${activeCount}, usunięte: ${deletedCount}. Zniknie z list, ale zadania i historia zostaną.`,
     )
     if (!confirmed) return
     try {
       await softDeleteTag(tag.id)
       if (selectedTagId === tag.id) setSelectedTagId('')
-      notify('Usunięto tag', {
+      notify('Zarchiwizowano tag', {
         actionLabel: 'Cofnij',
         onAction: () => {
           void handleRestoreTag(tag.id)
         },
       })
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+    }
+  }
+
+  const handleRenameTag = async (id: string, name: string) => {
+    try {
+      await renameTag(id, name)
+      notify('Zmieniono nazwę tagu')
+      return true
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+      return false
+    }
+  }
+
+  const handleTagColor = async (id: string, color: string) => {
+    try {
+      await setTagColor(id, color)
+      notify('Zmieniono kolor tagu')
     } catch (caught) {
       notify(errorMessage(caught), { tone: 'error' })
     }
@@ -817,7 +845,7 @@ const App = () => {
     if (view === 'today') return task.in_today
     if (view === 'cadence') return (task.recurrence_kind ?? 'none') !== 'none'
     if (view === 'timeline') return Boolean(task.due_at)
-    if (view === 'settings') return false
+    if (view === 'settings' || view === 'tags') return false
     return true
   })
 
@@ -872,6 +900,7 @@ const App = () => {
     { id: 'cadence', label: viewLabels.cadence, count: cadenceCount },
     { id: 'timeline', label: viewLabels.timeline, count: timelineCount },
     { id: 'all', label: viewLabels.all, count: allCount },
+    { id: 'tags', label: viewLabels.tags, count: orderedTags.length },
     { id: 'search', label: viewLabels.search, count: view === 'search' ? orderedTasks.length : 0 },
     { id: 'deleted', label: viewLabels.deleted, count: deletedCount },
   ]
@@ -882,10 +911,11 @@ const App = () => {
   const syncState = syncStateFor(online, pending, syncMessage)
   const syncNeedsAttention = syncState !== 'synced'
   const heading = headingFor(selectedTag?.name ?? '', view)
-  const tagsActive = tagsOpen || Boolean(activeTagId)
+  const tagsActive = tagsOpen || Boolean(activeTagId) || view === 'tags'
   const menuActive = menuOpen || (!bottomViewIds.includes(view) && !activeTagId)
   const email = pb.authStore.record?.email ?? ''
   const showCaptureForm = view === 'inbox' && !activeTagId
+  const wideLayout = view === 'timeline' && timelineMode === 'calendar'
 
   const navigate = (nextView: View) => {
     setView(nextView)
@@ -996,8 +1026,9 @@ const App = () => {
                 {task.in_today ? (
                   <span
                     data-today-badge
-                    className={`${metaBadge} border-accent/25 bg-accent-soft font-medium text-accent`}
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-accent"
                   >
+                    <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
                     Today
                   </span>
                 ) : null}
@@ -1017,7 +1048,7 @@ const App = () => {
                     key={tag.id}
                     data-tag-badge={tag.id}
                     title={`#${tag.name}`}
-                    className={`inline-block max-w-[12rem] truncate rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${tagTone(tag.name).pill}`}
+                    className={`inline-block max-w-[12rem] truncate rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${tagTone(tag).pill}`}
                   >
                     #{tag.name}
                   </span>
@@ -1073,12 +1104,12 @@ const App = () => {
 
         <div className="mt-4 flex min-h-48 flex-1 flex-col px-3">
           <div className="flex items-center justify-between px-3 pb-2">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sage">Tagi</span>
+            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sage">Filtry tagów</span>
             <span className="text-[10px] text-sage/80">{orderedTags.length}</span>
           </div>
           <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
             {orderedTags.map((tag) => {
-              const tone = tagTone(tag.name)
+              const tone = tagTone(tag)
               const active = activeTagId === tag.id
               return (
                 <button
@@ -1162,11 +1193,11 @@ const App = () => {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/95 backdrop-blur">
-          <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-2.5 sm:px-6 md:py-3 lg:px-10">
+          <div className={`mx-auto flex w-full items-center gap-2 px-4 py-2.5 sm:px-6 md:py-3 lg:px-10 ${wideLayout ? 'max-w-[110rem]' : 'max-w-4xl'}`}>
             <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
               <div className="min-w-0">
                 <h1 className="truncate text-base font-semibold tracking-tight text-ink">{heading}</h1>
-                {view !== 'settings' ? (
+                {view !== 'settings' && view !== 'tags' ? (
                   <p className="text-[10px] text-muted">
                     {visibleTasks.length} {pluralTasks(visibleTasks.length)}
                   </p>
@@ -1199,11 +1230,15 @@ const App = () => {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-28 pt-3 sm:px-6 md:pb-16 md:pt-4 lg:px-10 lg:pt-6">
+        <main
+          className={`mx-auto w-full flex-1 px-4 pb-28 pt-3 sm:px-6 md:pb-16 md:pt-4 lg:px-10 lg:pt-6 ${
+            wideLayout ? 'max-w-[110rem]' : 'max-w-4xl'
+          }`}
+        >
           <div className="hidden items-end justify-between gap-4 md:flex">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-ink">{heading}</h1>
-              {view !== 'settings' ? (
+              {view !== 'settings' && view !== 'tags' ? (
                 <p className="mt-1 text-sm text-muted">
                   {visibleTasks.length} {pluralTasks(visibleTasks.length)}
                 </p>
@@ -1211,9 +1246,18 @@ const App = () => {
             </div>
           </div>
 
-          {view === 'settings' ? (
-            <SettingsView tags={orderedTags} tasks={tasks} onDeleteTag={handleDeleteTag} />
-          ) : (
+          {view === 'settings' ? <SettingsView /> : null}
+          {view === 'tags' ? (
+            <TagsView
+              tags={tags}
+              tasks={tasks}
+              onArchive={handleArchiveTag}
+              onRestore={(tag) => handleRestoreTag(tag.id)}
+              onRename={handleRenameTag}
+              onColor={handleTagColor}
+            />
+          ) : null}
+          {view !== 'settings' && view !== 'tags' ? (
             <>
               {showCaptureForm ? (
                 <form
@@ -1306,7 +1350,7 @@ const App = () => {
                     onClick={() => setSelectedTagId('')}
                     className="inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1.5 font-medium text-accent"
                   >
-                    <span className={`size-1.5 rounded-full ${tagTone(selectedTag.name).dot}`} />
+                    <span className={`size-1.5 rounded-full ${tagTone(selectedTag).dot}`} />
                     {selectedTag.name}
                     <Icon name="close" className="size-3" />
                   </button>
@@ -1446,7 +1490,7 @@ const App = () => {
                 </ul>
               ) : null}
             </>
-          )}
+          ) : null}
         </main>
       </div>
 
@@ -1569,7 +1613,7 @@ const App = () => {
             />
             <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pb-1">
               {visibleSheetTags.map((tag) => {
-                const tone = tagTone(tag.name)
+                const tone = tagTone(tag)
                 const active = activeTagId === tag.id
                 return (
                   <button
@@ -1592,6 +1636,16 @@ const App = () => {
                 </p>
               ) : null}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTagsOpen(false)
+                navigate('tags')
+              }}
+              className="mt-3 min-h-11 w-full shrink-0 rounded-xl border border-line bg-paper px-3 py-2 text-sm font-medium text-ink transition hover:border-accent/40"
+            >
+              Zarządzaj tagami
+            </button>
           </div>
         </div>
       ) : null}

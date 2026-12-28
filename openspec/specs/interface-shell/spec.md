@@ -6,7 +6,7 @@ Keep the task interface usable on desktop and phones, with tags visible as first
 ## Requirements
 
 ### Requirement: Desktop sidebar and mobile navigation
-On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand with the visible app version, the primary view navigation with counts for Inbox, Today, Kadencje, Timeline, Wszystkie and Szukaj, a flexible tag list with counts of active non-deleted tags that takes the remaining vertical space, compact secondary controls for Usunięte and Ustawienia below the tags, and the signed-in account area. The sidebar SHALL scroll vertically as a whole when its content exceeds the viewport height, such as on a short landscape phone or tablet at least 768 px wide, so tags, Usunięte, Ustawienia and account controls remain reachable. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and a compact menu control without a persistent search button, and the bottom bar SHALL expose Inbox, Today, Timeline, Tagi and Menu. The Menu sheet SHALL expose Kadencje, Wszystkie, Szukaj, Usunięte, Ustawienia, push, sign-out and the visible app version. Tapping Tagi SHALL open a tag sheet with a search field and all active non-deleted tags in the sheet's own scroll area.
+On screens at least 768 px wide the app SHALL show a persistent sidebar containing the product brand with the visible app version, the primary view navigation with counts for Inbox, Today, Kadencje, Timeline, Wszystkie, Tagi and Szukaj, a flexible tag filter list with counts of active non-deleted tags that takes the remaining vertical space, compact secondary controls for Usunięte and Ustawienia below the tags, and the signed-in account area. The sidebar SHALL scroll vertically as a whole when its content exceeds the viewport height, such as on a short landscape phone or tablet at least 768 px wide, so tags, Usunięte, Ustawienia and account controls remain reachable. On smaller screens the sidebar SHALL be hidden; the top bar SHALL show the current view title and a compact menu control without a persistent search button, and the bottom bar SHALL expose Inbox, Today, Timeline, Tagi and Menu. The Menu sheet SHALL expose Kadencje, Wszystkie, Tagi, Szukaj, Usunięte, Ustawienia, push, sign-out and the visible app version. Tapping Tagi SHALL open a tag sheet with a search field, all active non-deleted tags in the sheet's own scroll area and a Zarządzaj tagami control opening the Tagi view.
 
 #### Scenario: Desktop has sidebar
 - **WHEN** the app is open at a desktop width
@@ -62,7 +62,7 @@ A task with status done SHALL be rendered as struck through and muted in every t
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task lists SHALL be grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left and a compact content block with a single-line truncated title above a wrapping metadata line shown only when metadata exists. Metadata SHALL include: both non-empty schedule fields as separate badges, `Od` followed by the short local date from available_from and `Deadline` followed by the short local date from due_at where today's deadline reads `Dziś` and overdue deadlines are emphasised; the `Today` badge when in_today is true; a `Wysoki priorytet` badge and accent row tint for high priority; and each active tag as a coloured `#name` pill, while soft-deleted tags stay hidden on the list and appear only archived in the detail view. The marker SHALL show the task kind with a distinct icon (a calendar for events and a document icon for tasks, without a check mark) and the priority with colour. Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews or Inbox labels; description and attributes belong to the task detail view. On phones a row with no metadata SHALL keep a 44 to 52 px touch height and about 14 px title type; rows with metadata may grow to fit the wrapping metadata line.
+Task lists SHALL be grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left and a compact content block with a single-line truncated title above a wrapping metadata line shown only when metadata exists. Metadata SHALL include: both non-empty schedule fields as separate badges, `Od` followed by the short local date from available_from and `Deadline` followed by the short local date from due_at where today's deadline reads `Dziś` and overdue deadlines are emphasised; the `Today` indicator as a distinct accent dot with an uppercase label rather than a tag-style pill when in_today is true; a `Wysoki priorytet` badge and accent row tint for high priority; and each active tag as a coloured `#name` pill, while soft-deleted tags stay hidden on the list and appear only archived in the detail view. The marker SHALL show the task kind with a distinct icon (a calendar for events and a document icon for tasks, without a check mark) and the priority with colour. Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews or Inbox labels; description and attributes belong to the task detail view. On phones a row with no metadata SHALL keep a 44 to 52 px touch height and about 14 px title type; rows with metadata may grow to fit the wrapping metadata line.
 
 #### Scenario: Open task with no metadata
 - **WHEN** an open task with no due date, no available_from, no tags, normal priority and in_today false is shown in a list
@@ -70,7 +70,7 @@ Task lists SHALL be grouped rows inside one rounded container with thin dividers
 
 #### Scenario: Task metadata is shown
 - **WHEN** a task is due today, in Today, has high priority and is tagged
-- **THEN** its row shows the `Deadline Dziś` badge, the `Today` badge, the `Wysoki priorytet` badge and the tag pill without a completion control or description preview
+- **THEN** its row shows the `Deadline Dziś` badge, the plain accent `Today` indicator, the `Wysoki priorytet` badge and the tag pill without a completion control or description preview
 
 #### Scenario: Both schedule fields are shown
 - **WHEN** a task has both available_from and due_at set
@@ -97,7 +97,7 @@ Task lists SHALL be grouped rows inside one rounded container with thin dividers
 - **THEN** its row is at least 44 px and at most 52 px high, its title uses 14 px type and the list uses tighter spacing while desktop keeps larger type
 
 ### Requirement: Operation confirmations
-Every successful write operation SHALL show a short confirmation toast: Dodano zadanie after capture, Usunięto zadanie with a Cofnij action after soft delete, Przywrócono zadanie after restore, Usunięto tag with a Cofnij action after soft delete, Przywrócono tag after restore, plus confirmations for adding a tag, relation, comment or follow-up. Task edits SHALL save automatically without a confirmation toast and show a Zapisano or Zapisuję indicator in the editor header. A failed push action SHALL show an error toast. Toasts SHALL be announced in a live region and SHALL dismiss automatically.
+Every successful write operation SHALL show a short confirmation toast: Dodano zadanie after capture, Usunięto zadanie with a Cofnij action after soft delete, Przywrócono zadanie after restore, Zarchiwizowano tag with a Cofnij action after archiving, Przywrócono tag after restore, Zmieniono nazwę tagu after rename and Zmieniono kolor tagu after colour change, plus confirmations for adding a tag, relation, comment or follow-up. Task edits SHALL save automatically without a confirmation toast and show a Zapisano or Zapisuję indicator in the editor header. A failed push action SHALL show an error toast. Toasts SHALL be announced in a live region and SHALL dismiss automatically.
 
 #### Scenario: Capture confirmation
 - **WHEN** the user captures a task
@@ -145,11 +145,15 @@ The interface SHALL use the warm paper background, dark forest sidebar, terracot
 - **THEN** no user-visible string contains U+00B7
 
 ### Requirement: Background scroll lock
-While the task editor panel or a phone sheet is open, the page behind SHALL NOT scroll; only the open panel or sheet content SHALL scroll, and closing it SHALL restore the previous page scroll position.
+While the task editor panel or a phone sheet is open, the page behind SHALL NOT scroll; only the open panel or sheet content SHALL scroll, and closing it SHALL restore the previous page scroll position. On desktop widths the lock SHALL use overflow hidden without changing body position, so a sticky sidebar stays fixed at the top of the viewport at full height while a task near the bottom of a long list is edited.
 
 #### Scenario: Editor blocks background scroll
 - **WHEN** the task editor is open over a scrolled task list
 - **THEN** the list behind does not scroll and the editor content scrolls independently
+
+#### Scenario: Sidebar stays in place on a scrolled list
+- **WHEN** the user scrolls a long task list down and opens a task near the bottom on desktop
+- **THEN** the sidebar stays at the top of the viewport at full height, the editor opens over the scrolled list, and closing restores the previous scroll position
 
 #### Scenario: Closing restores the page
 - **WHEN** the task editor or a phone sheet closes
@@ -160,7 +164,23 @@ Opening a task SHALL open the same detail panel for Inbox and non-Inbox tasks, o
 
 The Inbox control SHALL be a W Inboxie checkbox checked when the task's inbox flag is true, so checking it keeps the task in Inbox and unchecking moves it out. The tag selector SHALL open as a full-panel sheet styled like TickTick: a close X on the left, the title Tagi in the centre, a circular accent confirm button on the right, a search field with a magnifying glass, a divided list of active tags with circular check indicators at least 44 px high, and a Nowy tag field with Dodaj tag. Tapping a tag toggles its circle locally, the confirm button applies the selection and saves, and the close X discards the pending selection. Selected active tags SHALL show as coloured pills in the detail view, while selected soft-deleted tags SHALL show as muted pills with #name (usunięty) and a control to remove that tag from the task only.
 
-Ustawienia SHALL include a Tagi section listing active tags with counts of active and soft-deleted tasks using each tag and an Usuń control. Deleting a tag SHALL ask for confirmation with the tag name and active and deleted task counts, soft-delete it locally and queue sync, immediately hide it from the sidebar, mobile tag sheet, search, filters and tag picker, and show a Usunięto tag toast with Cofnij. Cofnij SHALL restore the tag and show Przywrócono tag, or show an error when another active tag already uses that name.
+The Tagi view SHALL list every active tag with a coloured pill, counts of active and soft-deleted tasks using it, a colour selector, an inline rename control and an Archiwizuj control, and SHALL list archived tags separately with a Przywróć control. Renaming SHALL trim the name, reject an empty name or a name already used by another active tag, save locally, queue sync and show Zmieniono nazwę tagu. Changing the colour SHALL save one of the palette colours or automatic colouring locally, queue sync and show Zmieniono kolor tagu. Archiving SHALL ask for confirmation with the tag name and active and deleted task counts, soft-delete the tag locally and queue sync, immediately hide it from the sidebar filter list, mobile tag sheet, search, filters and tag picker, move it to the archived section and show a Zarchiwizowano tag toast with Cofnij. Cofnij SHALL restore the tag and show Przywrócono tag, or show an error when another active tag already uses that name; Przywróć in the archived section SHALL do the same.
+
+#### Scenario: Archive a tag from the Tagi view
+- **WHEN** the user opens the Tagi view, activates Archiwizuj on a tag and confirms the dialog showing its active and deleted task counts
+- **THEN** the tag leaves the active section and the sidebar, appears under Zarchiwizowane tagi, the toast shows Zarchiwizowano tag with Cofnij, and Cofnij restores the tag with Przywrócono tag
+
+#### Scenario: Rename and recolour a tag
+- **WHEN** the user renames a tag and selects a colour in the Tagi view
+- **THEN** the tag pill and dot update to the new name and colour, confirmation toasts appear, and both changes survive a reload and sync
+
+#### Scenario: Rename collision
+- **WHEN** the user renames a tag to a name already used by another active tag
+- **THEN** the rename is refused with an error toast and the original name stays
+
+#### Scenario: Restore an archived tag
+- **WHEN** the user activates Przywróć on an archived tag without a conflicting active name
+- **THEN** the tag returns to the active section with its colour, task counts and sidebar filter entry
 
 #### Scenario: One detail screen shows key fields
 - **WHEN** the user opens a task from Inbox or from another list
@@ -193,10 +213,6 @@ Ustawienia SHALL include a Tagi section listing active tags with counts of activ
 #### Scenario: Tag picker close discards selection
 - **WHEN** the user toggles a tag in the tag sheet and taps the close X
 - **THEN** the task's tags remain unchanged
-
-#### Scenario: Delete a tag from settings
-- **WHEN** the user opens Ustawienia, activates Usuń on a tag and confirms the dialog showing its active and deleted task counts
-- **THEN** the tag disappears from Ustawienia and the sidebar, the toast shows Usunięto tag with Cofnij, and Cofnij restores the tag with Przywrócono tag
 
 #### Scenario: Deleted tag stays visible as archived on a task
 - **WHEN** a task references a tag that was soft-deleted

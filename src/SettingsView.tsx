@@ -3,14 +3,6 @@ import type { RecordModel } from 'pocketbase'
 import { formatLocalDateTime } from './lib/dates.ts'
 import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
-import type { LocalTag, LocalTask } from './model.ts'
-import { tagTone } from './ui.ts'
-
-type Props = {
-  tags: LocalTag[]
-  tasks: LocalTask[]
-  onDeleteTag: (tag: LocalTag) => Promise<void>
-}
 
 type BotRecord = {
   id: string
@@ -41,11 +33,10 @@ const fieldClass =
 const secondaryButton =
   'rounded-xl border border-line bg-panel px-3 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50'
 
-const SettingsView = ({ tags, tasks, onDeleteTag }: Props) => {
+const SettingsView = () => {
   const [bots, setBots] = useState<BotRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState('')
-  const [tagBusyId, setTagBusyId] = useState('')
   const [createBusy, setCreateBusy] = useState(false)
   const [name, setName] = useState('')
   const [permission, setPermission] = useState<'read' | 'full'>('full')
@@ -137,16 +128,6 @@ const SettingsView = ({ tags, tasks, onDeleteTag }: Props) => {
       setCopied(true)
     } catch (caught) {
       setError(errorMessage(caught))
-    }
-  }
-
-  const handleDeleteTag = async (tag: LocalTag) => {
-    if (tagBusyId) return
-    setTagBusyId(tag.id)
-    try {
-      await onDeleteTag(tag)
-    } finally {
-      setTagBusyId('')
     }
   }
 
@@ -296,54 +277,6 @@ const SettingsView = ({ tags, tasks, onDeleteTag }: Props) => {
                 </div>
               </li>
             ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="rounded-2xl border border-line bg-panel p-4 md:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Tagi</h2>
-          <span className="text-xs tabular-nums text-muted">{tags.length}</span>
-        </div>
-        <p className="mt-1 text-xs leading-relaxed text-muted">
-          Usunięcie tagu ukrywa go z list i wyboru, ale zadania i historia zachowują przypisanie.
-        </p>
-        {tags.length === 0 ? (
-          <p className="mt-4 text-sm text-muted">Brak tagów.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-paper/40">
-            {tags.map((tag) => {
-              const activeCount = tasks.filter(
-                (task) => !task.deleted_at && (task.tags ?? []).includes(tag.id),
-              ).length
-              const deletedCount = tasks.filter(
-                (task) => Boolean(task.deleted_at) && (task.tags ?? []).includes(tag.id),
-              ).length
-              return (
-                <li key={tag.id} data-testid="tag-row" className="flex items-center gap-3 px-3.5 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 text-sm font-medium text-ink">
-                      <span className={`size-2 shrink-0 rounded-full ${tagTone(tag.name).dot}`} />
-                      <span className="truncate">{tag.name}</span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted">
-                      Aktywne zadania: {activeCount}, usunięte: {deletedCount}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Usuń tag ${tag.name}`}
-                    disabled={tagBusyId === tag.id}
-                    onClick={() => {
-                      void handleDeleteTag(tag)
-                    }}
-                    className="shrink-0 rounded-xl border border-danger/20 bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger transition hover:border-danger/40 disabled:opacity-50"
-                  >
-                    Usuń
-                  </button>
-                </li>
-              )
-            })}
           </ul>
         )}
       </section>

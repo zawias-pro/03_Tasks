@@ -969,7 +969,7 @@ const TaskEditor = ({
                       ) : (
                         <span
                           key={tag.id}
-                          className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${tagTone(tag.name).pill}`}
+                          className={`inline-flex min-h-7 items-center rounded-full px-2.5 py-1 text-xs font-medium ${tagTone(tag).pill}`}
                         >
                           #{tag.name}
                         </span>
@@ -1795,7 +1795,7 @@ const TaskEditor = ({
                         {selected ? <CheckIcon className="size-3.5" /> : null}
                       </span>
                       <span className="min-w-0 flex-1 truncate font-medium">{tag.name}</span>
-                      <span className={`size-2.5 shrink-0 rounded-full ${tagTone(tag.name).dot}`} />
+                      <span className={`size-2.5 shrink-0 rounded-full ${tagTone(tag).dot}`} />
                     </button>
                   )
                 })}

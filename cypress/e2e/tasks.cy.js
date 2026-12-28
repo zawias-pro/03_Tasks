@@ -328,8 +328,8 @@ describe('03_Tasks E2E', () => {
     login()
     capture(title)
     openTask(title)
-    cy.get('body').should(($body) => {
-      expect($body[0].style.position).to.equal('fixed')
+    cy.get('html').should(($html) => {
+      expect($html[0].style.overflow).to.equal('hidden')
     })
     openField('kind')
     cy.get('[data-detail-row="kind"] select[aria-label="Typ"]').should('be.visible')
@@ -342,8 +342,8 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-detail-row="priority"]').should('contain', 'Wysoki')
     cy.window().trigger('keydown', { key: 'Escape' })
     cy.get('[role="dialog"]').should('not.exist')
-    cy.get('body').should(($body) => {
-      expect($body[0].style.position).not.to.equal('fixed')
+    cy.get('html').should(($html) => {
+      expect($html[0].style.overflow).not.to.equal('hidden')
     })
     cy.contains('button', title).find('[data-list-indicator]').should('have.attr', 'data-priority', 'high')
     waitSynced()
@@ -404,7 +404,7 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', title).within(() => {
       cy.get(`[data-available-from="${fromDate}"]`).should('contain', 'Od')
       cy.get(`[data-due="${dueDate}"]`).should('contain', 'Deadline')
-      cy.get('[data-today-badge]').should('contain', 'Today')
+      cy.get('[data-today-badge]').should('contain', 'Today').and('not.have.class', 'rounded-full')
       cy.get('[data-priority-badge="high"]').should('contain', 'Wysoki priorytet')
       cy.get('[data-tag-badge]').should('contain', `#${tagName}`)
     })
@@ -634,6 +634,7 @@ describe('03_Tasks E2E', () => {
     const otherDay = now.getDate() === 15 ? 16 : 15
     const otherDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(otherDay).padStart(2, '0')}`
     login()
+    cy.viewport(1600, 900)
     for (const [title, date] of [
       [todayTitle, localDateKey(0)],
       [otherTitle, otherDate],
@@ -646,12 +647,15 @@ describe('03_Tasks E2E', () => {
     cy.contains('button', 'Timeline').click()
     cy.contains('button', 'Kalendarz').click()
     cy.get('[data-testid="timeline-calendar"]').should('be.visible')
+    cy.get('main').should(($main) => {
+      expect($main[0].getBoundingClientRect().width).to.be.greaterThan(1100)
+    })
     cy.get('section[data-timeline-group]').should('not.exist')
     cy.get('[data-testid="sort-controls"]').should('not.exist')
     cy.get(`[data-calendar-day="${localDateKey(0)}"]`)
       .should('have.attr', 'data-today', 'true')
       .and('contain', todayTitle)
-    cy.get(`[data-calendar-day="${otherDate}"]`).should('contain', otherTitle)
+    cy.get(`[data-calendar-day="${otherDate}"]`).should('contain', otherTitle).invoke('width').should('be.greaterThan', 140)
 
     cy.get('[data-testid="calendar-month"]').invoke('text').then((label) => {
       cy.get('button[aria-label="Poprzedni miesiąc"]').click()
@@ -749,6 +753,7 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').should('not.exist')
     cy.get('nav[aria-label="Nawigacja"]').contains('button', 'Tagi').click()
     cy.get('[data-testid="mobile-tags"]').should('be.visible')
+    cy.get('[data-testid="mobile-tags"]').contains('button', 'Zarządzaj tagami').should('be.visible')
     cy.get('[data-testid="mobile-tags"] input[placeholder="Szukaj tagu..."]').should('be.visible').type('test')
     cy.get('[data-testid="mobile-tags"] button[aria-label="Zamknij tagi"]').first().click()
     cy.get('[data-testid="mobile-tags"]').should('not.exist')
@@ -817,6 +822,32 @@ describe('03_Tasks E2E', () => {
     closeEditor()
   })
 
+  it('keeps the sidebar visible when editing a scrolled task', () => {
+    const titles = Array.from({ length: 12 }, (_, index) => unique(`Długa lista ${index}`))
+    cy.viewport(1280, 720)
+    login()
+    for (const title of titles) capture(title)
+    cy.get('aside').contains('button', 'Wszystkie').click()
+    cy.window().then((win) => {
+      win.scrollTo(0, win.document.documentElement.scrollHeight)
+    })
+    cy.window().its('scrollY').should('be.greaterThan', 100)
+    cy.window().then((win) => {
+      cy.wrap(win.scrollY).as('scrolledY')
+    })
+    cy.get('main ul > li > button[data-status]').last().click()
+    cy.get('[role="dialog"]').should('be.visible')
+    cy.get('aside').should(($aside) => {
+      const rect = $aside[0].getBoundingClientRect()
+      expect(rect.top).to.be.at.least(-1)
+      expect(rect.height).to.be.closeTo(720, 2)
+    })
+    closeEditor()
+    cy.get('@scrolledY').then((scrolledY) => {
+      cy.window().its('scrollY').should('be.closeTo', scrolledY, 2)
+    })
+  })
+
   it('scrolls the sidebar on a short wide screen and shows the version', () => {
     cy.viewport(844, 390)
     login()
@@ -835,6 +866,58 @@ describe('03_Tasks E2E', () => {
     })
     cy.get('aside').contains('button', 'Ustawienia').click()
     cy.get('h1').filter(':visible').should('contain', 'Ustawienia')
+  })
+
+  it('renames, recolors and archives tags from the Tagi view', () => {
+    const tagName = unique('Tag kolor')
+    const renamed = `${tagName} nowy`
+    const title = unique('Tag kolor zadanie')
+    login()
+    capture(title)
+    openTask(title)
+    openTagPicker()
+    cy.get('[data-testid="tag-picker"] input[placeholder="Nowy tag"]').type(tagName)
+    cy.get('[data-testid="tag-picker"]').contains('button', 'Dodaj tag').click()
+    cy.get('[data-testid="tag-picker"] button[aria-pressed="true"]').should('contain', tagName)
+    cy.get('[data-testid="tag-picker"] button[aria-label="Zatwierdź tagi"]').click()
+    closeEditor()
+    waitSynced()
+    cy.get('aside').contains('button', 'Tagi').click()
+    cy.get('h1').filter(':visible').should('contain', 'Tagi')
+    cy.get('[data-testid="tag-row"]')
+      .filter(`:contains("${tagName}")`)
+      .find(`button[aria-label="Zmień nazwę tagu ${tagName}"]`)
+      .click()
+    cy.get(`input[aria-label="Nowa nazwa tagu ${tagName}"]`).clear().type(renamed)
+    cy.get(`input[aria-label="Nowa nazwa tagu ${tagName}"]`)
+      .closest('[data-testid="tag-row"]')
+      .contains('button', 'Zapisz')
+      .click()
+    cy.get('[data-toast="success"]').should('contain', 'Zmieniono nazwę tagu')
+    cy.get('[data-testid="tag-row"]')
+      .filter(`:contains("${renamed}")`)
+      .find(`select[aria-label="Kolor tagu ${renamed}"]`)
+      .select('rose')
+    cy.get('[data-toast="success"]').should('contain', 'Zmieniono kolor tagu')
+    cy.window().then((win) => {
+      cy.stub(win, 'confirm').as('renameConfirm').returns(true)
+    })
+    cy.get('[data-testid="tag-row"]')
+      .filter(`:contains("${renamed}")`)
+      .find(`button[aria-label="Archiwizuj tag ${renamed}"]`)
+      .click()
+    cy.get('[data-toast="success"]').should('contain', 'Zarchiwizowano tag')
+    cy.get('[data-testid="tag-row"]').filter(`:contains("${renamed}")`).should('not.exist')
+    cy.get('[data-testid="archived-tag-row"]')
+      .filter(`:contains("${renamed}")`)
+      .find(`button[aria-label="Przywróć tag ${renamed}"]`)
+      .click()
+    cy.get('[data-toast="success"]').should('contain', 'Przywrócono tag')
+    cy.get('[data-testid="tag-row"]')
+      .filter(`:contains("${renamed}")`)
+      .find(`select[aria-label="Kolor tagu ${renamed}"]`)
+      .should('have.value', 'rose')
+    waitSynced()
   })
 
   it('soft deletes a tag offline, keeps it on deleted tasks and restores it with Cofnij', () => {
@@ -863,20 +946,21 @@ describe('03_Tasks E2E', () => {
     cy.get('[role="dialog"]').contains('button', 'Usuń').click()
     waitSynced()
 
-    cy.get('aside').contains('button', 'Ustawienia').click()
+    cy.get('aside').contains('button', 'Tagi').click()
+    cy.get('h1').filter(':visible').should('contain', 'Tagi')
     cy.window().then((win) => {
       cy.stub(win, 'confirm').as('tagConfirm').returns(true)
     })
     cy.get('[data-testid="tag-row"]')
       .filter(`:contains("${tagName}")`)
       .should('contain', 'Aktywne zadania: 1, usunięte: 1')
-      .find(`button[aria-label="Usuń tag ${tagName}"]`)
+      .find(`button[aria-label="Archiwizuj tag ${tagName}"]`)
       .click()
     cy.get('@tagConfirm').should((stub) => {
       expect(stub.callCount).to.equal(1)
       expect(stub.getCall(0).args[0]).to.contain('Aktywne zadania: 1, usunięte: 1')
     })
-    cy.get('[data-toast="success"]').should('contain', 'Usunięto tag').and('contain', 'Cofnij')
+    cy.get('[data-toast="success"]').should('contain', 'Zarchiwizowano tag').and('contain', 'Cofnij')
     cy.get('aside').should('not.contain', tagName)
     cy.get('[data-testid="tag-row"]').filter(`:contains("${tagName}")`).should('not.exist')
     cy.get('[data-toast="success"]').contains('button', 'Cofnij').click()
@@ -890,9 +974,9 @@ describe('03_Tasks E2E', () => {
     })
     cy.get('[data-testid="tag-row"]')
       .filter(`:contains("${tagName}")`)
-      .find(`button[aria-label="Usuń tag ${tagName}"]`)
+      .find(`button[aria-label="Archiwizuj tag ${tagName}"]`)
       .click()
-    cy.get('[data-toast="success"]').should('contain', 'Usunięto tag')
+    cy.get('[data-toast="success"]').should('contain', 'Zarchiwizowano tag')
     cy.contains(/Offline, \d+ zmian czeka/).should('be.visible')
     cy.window().then((win) => {
       Object.defineProperty(win.navigator, 'onLine', { configurable: true, get: () => true })

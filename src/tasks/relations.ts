@@ -37,6 +37,23 @@ const updateTag = async (id: string, changes: Partial<LocalTag>) => {
 
 const softDeleteTag = (id: string) => updateTag(id, { deleted_at: new Date().toISOString() })
 
+const renameTag = async (id: string, name: string) => {
+  const trimmed = name.trim()
+  if (!trimmed) throw new Error('Nazwa tagu nie może być pusta.')
+  const current = await db.tags.get(id)
+  if (!current) throw new Error('Tag nie istnieje lokalnie.')
+  if (trimmed === current.name) return current
+  const duplicate = await db.tags
+    .where('workspace')
+    .equals(current.workspace)
+    .filter((tag) => tag.id !== id && !tag.deleted_at && tag.name === trimmed)
+    .first()
+  if (duplicate) throw new Error('Tag o tej nazwie już istnieje.')
+  return updateTag(id, { name: trimmed })
+}
+
+const setTagColor = (id: string, color: string) => updateTag(id, { color })
+
 const restoreTag = async (id: string) => {
   const current = await db.tags.get(id)
   if (!current) throw new Error('Tag nie istnieje lokalnie.')
@@ -100,4 +117,13 @@ const createFollowUp = async (task: LocalTask, title: string) => {
   return nextTask
 }
 
-export { createFollowUp, createRelation, createTag, deleteRelation, restoreTag, softDeleteTag }
+export {
+  createFollowUp,
+  createRelation,
+  createTag,
+  deleteRelation,
+  renameTag,
+  restoreTag,
+  setTagColor,
+  softDeleteTag,
+}

@@ -47,7 +47,7 @@ In its default Lista mode, Timeline SHALL show non-deleted tasks with due_at in 
 - **THEN** it remains visible struck through in the Dziś section until 24 hours after completed_at and then disappears
 
 ### Requirement: Timeline calendar view
-Timeline SHALL offer a Lista and Kalendarz toggle, with Lista as the default. In Kalendarz mode the view SHALL render a Monday-first month grid with a Polish month and year label, previous and next month controls, a Dziś control returning to the current month, day numbers with today highlighted, and no sort controls. Each day cell SHALL list the non-deleted tasks due that local date in chronological order, honouring the Pokaż wydarzenia option and the Done visibility window; events, high-priority tasks and done tasks SHALL be visually distinguishable, and tasks with a non-midnight due time SHALL show their local time. Activating a task in a day cell SHALL open the task editor.
+Timeline SHALL offer a Lista and Kalendarz toggle, with Lista as the default. In Kalendarz mode the view SHALL render a Monday-first month grid with a Polish month and year label, previous and next month controls, a Dziś control returning to the current month, day numbers with today highlighted, and no sort controls. On wide desktops Kalendarz SHALL expand the content area beyond the list width to use the available width so day cells are wide enough to show meaningful task titles. Each day cell SHALL list the non-deleted tasks due that local date in chronological order, honouring the Pokaż wydarzenia option and the Done visibility window; events, high-priority tasks and done tasks SHALL be visually distinguishable, and tasks with a non-midnight due time SHALL show their local time. Activating a task in a day cell SHALL open the task editor.
 
 #### Scenario: Calendar places tasks on due dates
 - **WHEN** tasks are due today and on another day of the current month and the user switches Timeline to Kalendarz
@@ -56,6 +56,10 @@ Timeline SHALL offer a Lista and Kalendarz toggle, with Lista as the default. In
 #### Scenario: Calendar navigates months and returns to today
 - **WHEN** the user moves to the previous or next month in Kalendarz
 - **THEN** the month label and grid change accordingly, and activating Dziś returns to the current month
+
+#### Scenario: Calendar uses available desktop width
+- **WHEN** Timeline is in Kalendarz mode on a wide desktop viewport
+- **THEN** the calendar expands beyond the list width into the available content area instead of staying in a narrow centered column
 
 #### Scenario: Calendar opens a task
 - **WHEN** the user activates a task in a calendar day cell

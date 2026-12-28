@@ -84,7 +84,7 @@ The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only t
 - **THEN** it does not appear in Today unless its Today flag is set
 
 ### Requirement: Tags replace projects
-Tasks SHALL be organised with tags instead of project containers. A task MAY hold multiple tag ids; a tag SHALL have a name unique within a workspace among active tags and MAY have a colour. Tag names SHALL be trimmed and non-empty. Tags SHALL be soft-deleted with deleted_at: hard delete SHALL be disabled, and deleting a tag SHALL hide it from navigation, pickers, filters and search while preserving its row, name, task tag ids on active and soft-deleted tasks, and audit history. Creating a tag with the same name as a soft-deleted tag SHALL create a new active tag with a new id. Restoring a soft-deleted tag SHALL clear deleted_at and SHALL be refused while another active tag already uses that name.
+Tasks SHALL be organised with tags instead of project containers. A task MAY hold multiple tag ids; a tag SHALL have a name unique within a workspace among active tags and MAY have a colour. Tag names SHALL be trimmed and non-empty. Tags SHALL be soft-deleted with deleted_at: hard delete SHALL be disabled, and deleting a tag SHALL hide it from navigation, pickers, filters and search while preserving its row, name, colour, task tag ids on active and soft-deleted tasks, and audit history. Creating a tag with the same name as a soft-deleted tag SHALL create a new active tag with a new id. Restoring a soft-deleted tag SHALL clear deleted_at and SHALL be refused while another active tag already uses that name. Renaming a tag SHALL trim the new name and refuse an empty name or one already used by another active tag; changing its colour SHALL store a palette colour or an empty value for automatic colouring. Rename and colour changes SHALL queue through offline sync and be recorded as tag update events.
 
 #### Scenario: Task carries multiple tags
 - **WHEN** a task is assigned two tags
@@ -105,6 +105,18 @@ Tasks SHALL be organised with tags instead of project containers. A task MAY hol
 #### Scenario: Restore conflicts with an active tag
 - **WHEN** a soft-deleted tag is restored while another active tag already uses the same name
 - **THEN** the restore is refused and neither tag is changed
+
+#### Scenario: Rename a tag
+- **WHEN** a user renames an active tag to a trimmed unused name
+- **THEN** the tag stores the new name, keeps its id, task references and colour, and the change queues for sync
+
+#### Scenario: Rename collision or blank name
+- **WHEN** a user renames a tag to a name used by another active tag or to an empty string
+- **THEN** the rename is refused and the original name stays
+
+#### Scenario: Change a tag colour
+- **WHEN** a user selects a palette colour or automatic for a tag
+- **THEN** the tag stores that colour value and its dot and pill everywhere use the chosen colour instead of the hash fallback
 
 ### Requirement: Typed relations without side effects
 Task relations SHALL be reciprocal and SHALL be created from five task-relative choices: relates_to, blocked_by, blocks, follows and followed_by. The server SHALL store canonical kinds relates_to (symmetric), blocks (from the blocking task to the blocked task) and follows (from the later task to the earlier task), swapping endpoints for blocked_by and followed_by. A relation SHALL link two distinct tasks in the same workspace and SHALL be unique for the canonical from_task, to_task and kind triple. Relations SHALL not change task status, priority, resolution or focus flags automatically. Both linked tasks SHALL show the relation with matching reciprocal wording.
