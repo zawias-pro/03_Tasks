@@ -62,15 +62,23 @@ A task with status done SHALL be rendered as struck through and muted in every t
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task lists SHALL be minimal grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left, a single-line truncated title, and compact right-side metadata only when present: a short due date such as Dziś or 31 gru. The marker SHALL show the task kind with a distinct icon (a calendar for events and a document icon for tasks, without a check mark) and the priority with colour (standard or high). Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews, tag chips, status words or Inbox/Today labels; tags, description and attributes belong to the task detail view. On phones each row SHALL keep a 44 to 52 px touch height and about 14 px title type; desktop may keep slightly roomier type.
+Task lists SHALL be grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left and a compact content block with a single-line truncated title above a wrapping metadata line shown only when metadata exists. Metadata SHALL include: both non-empty schedule fields as separate badges, `Od` followed by the short local date from available_from and `Deadline` followed by the short local date from due_at where today's deadline reads `Dziś` and overdue deadlines are emphasised; the `Today` badge when in_today is true; a `Wysoki priorytet` badge and accent row tint for high priority; and each active tag as a coloured `#name` pill, while soft-deleted tags stay hidden on the list and appear only archived in the detail view. The marker SHALL show the task kind with a distinct icon (a calendar for events and a document icon for tasks, without a check mark) and the priority with colour. Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews or Inbox labels; description and attributes belong to the task detail view. On phones a row with no metadata SHALL keep a 44 to 52 px touch height and about 14 px title type; rows with metadata may grow to fit the wrapping metadata line.
 
 #### Scenario: Open task with no metadata
-- **WHEN** an open task with no due date is shown in a list
-- **THEN** its row shows the task/priority marker and the title only, without due metadata or a description preview
+- **WHEN** an open task with no due date, no available_from, no tags, normal priority and in_today false is shown in a list
+- **THEN** its row shows the task/priority marker and the title only, without a metadata line or a description preview
 
-#### Scenario: Task metadata is compact
-- **WHEN** a task is due today and has high priority
-- **THEN** its row shows Dziś on the right and a high-priority marker colour, without tag chips or a status word
+#### Scenario: Task metadata is shown
+- **WHEN** a task is due today, in Today, has high priority and is tagged
+- **THEN** its row shows the `Deadline Dziś` badge, the `Today` badge, the `Wysoki priorytet` badge and the tag pill without a completion control or description preview
+
+#### Scenario: Both schedule fields are shown
+- **WHEN** a task has both available_from and due_at set
+- **THEN** its row shows separate `Od` and `Deadline` badges, while a task with only one of them set shows only that badge
+
+#### Scenario: Soft-deleted tag is hidden on the list
+- **WHEN** a task references a soft-deleted tag
+- **THEN** the list row shows no pill for that tag while the task detail still shows `#name (usunięty)`
 
 #### Scenario: List marker shows kind and priority
 - **WHEN** a task is an event with high priority
@@ -80,9 +88,9 @@ Task lists SHALL be minimal grouped rows inside one rounded container with thin 
 - **WHEN** the user taps a task row or its marker in a list
 - **THEN** the task editor opens and the task stays open with no completion event and no cadence task
 
-#### Scenario: Task with many tags stays minimal
+#### Scenario: Task with many tags shows pills
 - **WHEN** a task has five tags
-- **THEN** its list row shows only the title and due metadata, while all five tags appear in the detail view
+- **THEN** its list row shows all five tags as pills in the wrapping metadata line, and the detail view shows the same tags
 
 #### Scenario: Phone rows are compact
 - **WHEN** an Inbox task with no metadata is shown at a phone width

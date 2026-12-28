@@ -320,11 +320,11 @@ const dueStateFor = (dueDate: string, status: string, today: string): DueState =
   return 'normal'
 }
 
-const dueStateClasses: Record<DueState, string> = {
-  overdue: 'font-semibold text-danger',
-  today: 'font-semibold text-accent',
-  normal: 'text-muted',
-  none: 'text-muted',
+const dueBadgeClasses: Record<DueState, string> = {
+  overdue: 'border-danger/30 bg-danger-soft text-danger',
+  today: 'border-accent/30 bg-accent-soft text-accent',
+  normal: 'border-line bg-paper text-muted',
+  none: 'border-line bg-paper text-muted',
 }
 
 const eventTouchesTask = (event: LocalEvent, taskId: string) => {
@@ -340,8 +340,7 @@ const eventTouchesTask = (event: LocalEvent, taskId: string) => {
   }
 }
 
-const shortDueLabel = (dateKey: string, todayKey: string) => {
-  if (dateKey === todayKey) return 'Dziś'
+const shortDateLabel = (dateKey: string, todayKey: string) => {
   const date = new Date(`${dateKey}T00:00:00`)
   const sameYear = dateKey.slice(0, 4) === todayKey.slice(0, 4)
   return new Intl.DateTimeFormat('pl-PL', {
@@ -350,6 +349,9 @@ const shortDueLabel = (dateKey: string, todayKey: string) => {
     ...(sameYear ? {} : { year: 'numeric' }),
   }).format(date)
 }
+
+const shortDueLabel = (dateKey: string, todayKey: string) =>
+  dateKey === todayKey ? 'Dziś' : shortDateLabel(dateKey, todayKey)
 
 const App = () => {
   const [authReady, setAuthReady] = useState(false)
@@ -913,6 +915,7 @@ const App = () => {
 
   const renderTaskCard = (task: LocalTask) => {
     const dueDate = task.due_at ? localDateKey(task.due_at) : ''
+    const availableDate = task.available_from ? localDateKey(task.available_from) : ''
     const dueState = dueStateFor(dueDate, task.status, today)
     const highlighted = task.id === highlightId
     const done = task.status === 'done'
@@ -920,8 +923,14 @@ const App = () => {
     const high = task.priority === 'high'
     const unavailable =
       view === 'cadence' && Boolean(task.available_from) && localDateKey(task.available_from) > today
+    const taskTags = (task.tags ?? [])
+      .map((tagId) => tagById.get(tagId))
+      .filter((tag): tag is LocalTag => Boolean(tag && !tag.deleted_at))
+    const hasMeta = Boolean(availableDate || dueDate || task.in_today || high || taskTags.length > 0)
+    const metaBadge = 'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] leading-none'
     let rowSurface = ''
     if (done) rowSurface = 'bg-paper/50'
+    if (high && !done) rowSurface = 'bg-accent-soft/20'
     if (highlighted) rowSurface = 'bg-accent-soft/60 ring-1 ring-inset ring-accent/25'
     if (unavailable) rowSurface += ' opacity-50'
     const kindLabel = isEvent ? 'Wydarzenie' : 'Zadanie'
@@ -953,22 +962,69 @@ const App = () => {
           >
             <Icon name={isEvent ? 'event' : 'task'} className="size-[18px]" />
           </span>
-          <span
-            className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${
-              done ? 'text-muted line-through decoration-muted/70' : 'text-ink'
-            }`}
-          >
-            {task.title}
-          </span>
-          {dueDate ? (
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span
-              data-due={dueDate}
-              title={dueDate}
-              className={`shrink-0 text-xs ${dueStateClasses[dueState]}`}
+              className={`block min-w-0 truncate text-sm font-medium leading-snug md:text-[15px] ${
+                done ? 'text-muted line-through decoration-muted/70' : 'text-ink'
+              }`}
             >
-              {shortDueLabel(dueDate, today)}
+              {task.title}
             </span>
-          ) : null}
+            {hasMeta ? (
+              <span
+                data-testid="task-row-meta"
+                className={`flex flex-wrap items-center gap-1 ${done ? 'opacity-60' : ''}`}
+              >
+                {availableDate ? (
+                  <span
+                    data-available-from={availableDate}
+                    title={`Od: ${availableDate}`}
+                    className={`${metaBadge} border-line bg-paper font-medium text-muted`}
+                  >
+                    Od {shortDateLabel(availableDate, today)}
+                  </span>
+                ) : null}
+                {dueDate ? (
+                  <span
+                    data-due={dueDate}
+                    title={`Deadline: ${dueDate}`}
+                    className={`${metaBadge} font-medium ${dueBadgeClasses[dueState]}`}
+                  >
+                    Deadline {shortDueLabel(dueDate, today)}
+                  </span>
+                ) : null}
+                {task.in_today ? (
+                  <span
+                    data-today-badge
+                    className={`${metaBadge} border-accent/25 bg-accent-soft font-medium text-accent`}
+                  >
+                    Today
+                  </span>
+                ) : null}
+                {high ? (
+                  <span
+                    data-priority-badge="high"
+                    title="Wysoki priorytet"
+                    aria-label="Wysoki priorytet"
+                    className={`${metaBadge} gap-1 border-accent/30 bg-accent-soft font-semibold text-accent`}
+                  >
+                    <Icon name="flag" className="size-3" />
+                    Wysoki priorytet
+                  </span>
+                ) : null}
+                {taskTags.map((tag) => (
+                  <span
+                    key={tag.id}
+                    data-tag-badge={tag.id}
+                    title={`#${tag.name}`}
+                    className={`inline-block max-w-[12rem] truncate rounded-full px-2 py-0.5 text-[10px] font-medium leading-none ${tagTone(tag.name).pill}`}
+                  >
+                    #{tag.name}
+                  </span>
+                ))}
+              </span>
+            ) : null}
+          </span>
         </button>
       </li>
     )
