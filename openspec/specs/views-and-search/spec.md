@@ -32,7 +32,7 @@ Active views, Kadencje, tag counts, Timeline and search SHALL show tasks only by
 - **THEN** it leaves the default task lists and remains available with due dates, tags, relations and comments when Pokaż wydarzenia is checked
 
 ### Requirement: Timeline by local due date
-Timeline SHALL show non-deleted tasks with due_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL use the selected task sort, defaulting to created descending. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
+In its default Lista mode, Timeline SHALL show non-deleted tasks with due_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL use the selected task sort, defaulting to created descending. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
 
 #### Scenario: Overdue, today and upcoming tasks are separated
 - **WHEN** the workspace has tasks due before today, today, tomorrow and later dates
@@ -45,6 +45,21 @@ Timeline SHALL show non-deleted tasks with due_at in chronological sections by l
 #### Scenario: Recently completed task stays in Timeline for a day
 - **WHEN** a task due today is marked done
 - **THEN** it remains visible struck through in the Dziś section until 24 hours after completed_at and then disappears
+
+### Requirement: Timeline calendar view
+Timeline SHALL offer a Lista and Kalendarz toggle, with Lista as the default. In Kalendarz mode the view SHALL render a Monday-first month grid with a Polish month and year label, previous and next month controls, a Dziś control returning to the current month, day numbers with today highlighted, and no sort controls. Each day cell SHALL list the non-deleted tasks due that local date in chronological order, honouring the Pokaż wydarzenia option and the Done visibility window; events, high-priority tasks and done tasks SHALL be visually distinguishable, and tasks with a non-midnight due time SHALL show their local time. Activating a task in a day cell SHALL open the task editor.
+
+#### Scenario: Calendar places tasks on due dates
+- **WHEN** tasks are due today and on another day of the current month and the user switches Timeline to Kalendarz
+- **THEN** the text sections disappear, the month grid appears, today is highlighted and each task appears in the cell for its local due date
+
+#### Scenario: Calendar navigates months and returns to today
+- **WHEN** the user moves to the previous or next month in Kalendarz
+- **THEN** the month label and grid change accordingly, and activating Dziś returns to the current month
+
+#### Scenario: Calendar opens a task
+- **WHEN** the user activates a task in a calendar day cell
+- **THEN** the task editor opens for that task and closing it returns to the same calendar month
 
 ### Requirement: Done visibility window
 A task with status done SHALL remain visible in active views and tag lists for 24 hours after completed_at, including Inbox, Today, Kadencje, Timeline, Wszystkie and tag-filtered lists. After 24 hours, or when completed_at is missing or invalid, it SHALL be hidden from those views and from their counts and tag counts. In Wszystkie and tag-filtered lists the Pokaż zrobione option SHALL reveal all done tasks regardless of age. Search SHALL keep hiding all done tasks unless Pokaż zrobione is checked. Deleted tasks SHALL remain in Usunięte regardless of status or age.

@@ -593,6 +593,47 @@ describe('03_Tasks E2E', () => {
       .should('contain', todayTitle)
   })
 
+  it('shows timeline tasks in a month calendar with navigation', () => {
+    const todayTitle = unique('Kalendarz dziś')
+    const otherTitle = unique('Kalendarz inny dzień')
+    const now = new Date()
+    const otherDay = now.getDate() === 15 ? 16 : 15
+    const otherDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(otherDay).padStart(2, '0')}`
+    login()
+    for (const [title, date] of [
+      [todayTitle, localDateKey(0)],
+      [otherTitle, otherDate],
+    ]) {
+      capture(title)
+      openTask(title)
+      setDateField('dueAt', date)
+      closeEditor()
+    }
+    cy.contains('button', 'Timeline').click()
+    cy.contains('button', 'Kalendarz').click()
+    cy.get('[data-testid="timeline-calendar"]').should('be.visible')
+    cy.get('section[data-timeline-group]').should('not.exist')
+    cy.get('[data-testid="sort-controls"]').should('not.exist')
+    cy.get(`[data-calendar-day="${localDateKey(0)}"]`)
+      .should('have.attr', 'data-today', 'true')
+      .and('contain', todayTitle)
+    cy.get(`[data-calendar-day="${otherDate}"]`).should('contain', otherTitle)
+
+    cy.get('[data-testid="calendar-month"]').invoke('text').then((label) => {
+      cy.get('button[aria-label="Poprzedni miesiąc"]').click()
+      cy.get('[data-testid="calendar-month"]').should('not.have.text', label)
+      cy.contains('button', 'Dziś').click()
+      cy.get('[data-testid="calendar-month"]').should('have.text', label)
+    })
+
+    cy.get(`[data-calendar-day="${otherDate}"] button`).contains(otherTitle).click()
+    cy.get('[role="dialog"]').should('be.visible')
+    closeEditor()
+    cy.contains('button', 'Lista').click()
+    cy.get('[data-testid="timeline-calendar"]').should('not.exist')
+    cy.contains('section[data-timeline-group]', todayTitle).should('exist')
+  })
+
   it('sorts tasks by title, created and updated in both directions', () => {
     const prefix = unique('Sortowanie')
     const alpha = `${prefix} Alfa`

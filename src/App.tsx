@@ -12,6 +12,7 @@ import type { LocalEvent, LocalTag, LocalTask } from './model.ts'
 import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
+import TimelineCalendar from './tasks/TimelineCalendar.tsx'
 import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 import {
@@ -27,6 +28,7 @@ import { tagTone } from './ui.ts'
 type View = 'inbox' | 'today' | 'cadence' | 'timeline' | 'all' | 'deleted' | 'search' | 'settings'
 type SortField = 'title' | 'created' | 'updated'
 type SortDirection = 'asc' | 'desc'
+type TimelineMode = 'list' | 'calendar'
 type IconName =
   | 'inbox'
   | 'today'
@@ -363,6 +365,7 @@ const App = () => {
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [showEvents, setShowEvents] = useState(false)
+  const [timelineMode, setTimelineMode] = useState<TimelineMode>('list')
   const [sortField, setSortField] = useState<SortField>('created')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -634,6 +637,7 @@ const App = () => {
     setSearch('')
     setShowDone(false)
     setShowEvents(false)
+    setTimelineMode('list')
     setMenuOpen(false)
     setTagsOpen(false)
     setTagSheetQuery('')
@@ -1280,7 +1284,33 @@ const App = () => {
               ) : null}
 
               {view === 'timeline' ? (
-                <div className="mt-3 flex items-center justify-end text-xs text-muted">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <div
+                    className="inline-flex rounded-xl border border-line bg-panel p-0.5"
+                    role="group"
+                    aria-label="Widok timeline"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={timelineMode === 'list'}
+                      onClick={() => setTimelineMode('list')}
+                      className={`rounded-[10px] px-3 py-1.5 font-medium transition ${
+                        timelineMode === 'list' ? 'bg-accent text-white' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      Lista
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={timelineMode === 'calendar'}
+                      onClick={() => setTimelineMode('calendar')}
+                      className={`rounded-[10px] px-3 py-1.5 font-medium transition ${
+                        timelineMode === 'calendar' ? 'bg-accent text-white' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      Kalendarz
+                    </button>
+                  </div>
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 py-1.5 font-medium text-ink">
                     <input
                       type="checkbox"
@@ -1293,33 +1323,39 @@ const App = () => {
                 </div>
               ) : null}
 
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="sort-controls">
-                <label className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink">
-                  <span>Sortuj</span>
-                  <select
-                    value={sortField}
-                    onChange={(event) => setSortField(event.target.value as SortField)}
-                    aria-label="Sortuj zadania"
-                    className="bg-transparent text-xs font-medium text-ink outline-none"
+              {!(showTimeline && timelineMode === 'calendar') ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="sort-controls">
+                  <label className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink">
+                    <span>Sortuj</span>
+                    <select
+                      value={sortField}
+                      onChange={(event) => setSortField(event.target.value as SortField)}
+                      aria-label="Sortuj zadania"
+                      className="bg-transparent text-xs font-medium text-ink outline-none"
+                    >
+                      <option value="title">Alfabetycznie</option>
+                      <option value="created">Data utworzenia</option>
+                      <option value="updated">Data ostatniej zmiany</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}
+                    aria-label="Kierunek sortowania"
+                    data-sort-direction={sortDirection}
+                    className="inline-flex items-center gap-1 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink transition hover:border-accent/40"
                   >
-                    <option value="title">Alfabetycznie</option>
-                    <option value="created">Data utworzenia</option>
-                    <option value="updated">Data ostatniej zmiany</option>
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setSortDirection((current) => (current === 'asc' ? 'desc' : 'asc'))}
-                  aria-label="Kierunek sortowania"
-                  data-sort-direction={sortDirection}
-                  className="inline-flex items-center gap-1 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink transition hover:border-accent/40"
-                >
-                  {sortDirection === 'asc' ? 'Rosnąco' : 'Malejąco'}
-                  <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
-                </button>
-              </div>
+                    {sortDirection === 'asc' ? 'Rosnąco' : 'Malejąco'}
+                    <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+                  </button>
+                </div>
+              ) : null}
 
-              {showTimeline && timelineGroups.length > 0 ? (
+              {showTimeline && timelineMode === 'calendar' ? (
+                <TimelineCalendar tasks={visibleTasks} today={today} onOpenTask={setSelectedId} />
+              ) : null}
+
+              {showTimeline && timelineMode === 'list' && timelineGroups.length > 0 ? (
                 <div className="mt-3 space-y-4 md:mt-4 md:space-y-6">
                   {timelineGroups.map((group) => (
                     <section key={group.key} data-timeline-group={group.key}>
@@ -1339,7 +1375,7 @@ const App = () => {
                 </div>
               ) : null}
 
-              {showTimeline && timelineGroups.length === 0 ? (
+              {showTimeline && timelineMode === 'list' && timelineGroups.length === 0 ? (
                 <p className="mt-4 rounded-2xl border border-dashed border-line bg-panel/50 px-4 py-8 text-center text-sm text-muted md:py-10">
                   Brak zaplanowanych zadań.
                 </p>
