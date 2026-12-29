@@ -43,6 +43,10 @@ Plan tygodnia SHALL show a selected Monday-to-Sunday week with previous, next an
 - **WHEN** the user opens Plan tygodnia
 - **THEN** the view contains only Backlog and Zaplanowane w tygodniu, with no per-day columns or hour pickers
 
+#### Scenario: Planner is wide on desktop and stacks when narrow
+- **WHEN** Plan tygodnia is open on a wide desktop viewport
+- **THEN** its content expands beyond the list width so Backlog and Zaplanowane w tygodniu have room, while on narrower viewports the two sections stack in one column
+
 #### Scenario: Deleted tasks are isolated
 - **WHEN** a task has deleted_at set
 - **THEN** it appears in Usunięte and not in Inbox, Today, Kadencje, Timeline, Wszystkie or Szukaj

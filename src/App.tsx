@@ -991,7 +991,7 @@ const App = () => {
   const menuActive = menuOpen || (!bottomViewIds.includes(view) && !activeTagId)
   const email = pb.authStore.record?.email ?? ''
   const showCaptureForm = view === 'inbox' && !activeTagId
-  const wideLayout = view === 'timeline' && timelineMode === 'calendar'
+  const wideLayout = (view === 'timeline' && timelineMode === 'calendar') || view === 'week'
 
   const navigate = (nextView: View) => {
     setView(nextView)
@@ -1634,7 +1634,7 @@ const App = () => {
                       </button>
                     </div>
                   </div>
-                  <div className="mt-3 grid gap-4 md:grid-cols-2">
+                  <div className="mt-3 grid gap-4 xl:grid-cols-2">
                     <section data-testid="week-backlog">
                       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
                         <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Backlog</h3>

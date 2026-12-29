@@ -503,6 +503,7 @@ describe('03_Tasks E2E', () => {
     const title = unique('Plan tygodnia')
     const firstWeek = localWeekStart(0)
     const nextWeek = localWeekStart(1)
+    cy.viewport(1600, 900)
     login()
     capture(title)
     openTask(title)
@@ -512,6 +513,12 @@ describe('03_Tasks E2E', () => {
     closeEditor()
     cy.contains('aside button', 'Plan tygodnia').click()
     cy.get('[data-testid="week-label"]').should('contain', '-')
+    cy.get('main').should(($main) => {
+      expect($main[0].getBoundingClientRect().width).to.be.greaterThan(1100)
+    })
+    cy.get('[data-testid="week-backlog"]').should(($column) => {
+      expect($column[0].getBoundingClientRect().width).to.be.greaterThan(450)
+    })
     cy.get('[data-testid="week-planned"]').contains('button', title).should('be.visible')
     cy.get('[data-testid="plan-week-remove"]').click()
     cy.get('[data-testid="week-backlog"]').contains('button', title).should('be.visible')
