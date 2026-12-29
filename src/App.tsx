@@ -956,12 +956,11 @@ const App = () => {
     const taskTags = (task.tags ?? [])
       .map((tagId) => tagById.get(tagId))
       .filter((tag): tag is LocalTag => Boolean(tag && !tag.deleted_at))
-    const hasMeta = Boolean(availableDate || dueDate || task.in_today || high || taskTags.length > 0)
-    const metaBadge = 'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] leading-none'
+    const dateBadge = 'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-none'
     let rowSurface = ''
     if (done) rowSurface = 'bg-paper/50'
-    if (high && !done) rowSurface = 'bg-accent-soft/20'
-    if (highlighted) rowSurface = 'bg-accent-soft/60 ring-1 ring-inset ring-accent/25'
+    if (high && !done) rowSurface = 'bg-accent-soft/50'
+    if (highlighted) rowSurface = 'bg-accent-soft/70 ring-1 ring-inset ring-accent/25'
     if (unavailable) rowSurface += ' opacity-50'
     const kindLabel = isEvent ? 'Wydarzenie' : 'Zadanie'
     const priorityLabel = high ? 'ważny priorytet' : 'standardowy priorytet'
@@ -971,6 +970,7 @@ const App = () => {
       <li
         key={task.id}
         data-highlighted={highlighted ? 'true' : undefined}
+        data-row-priority={task.priority}
         className={`flex items-stretch transition ${rowSurface}`}
       >
         <button
@@ -993,56 +993,29 @@ const App = () => {
             <Icon name={isEvent ? 'event' : 'task'} className="size-[18px]" />
           </span>
           <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span
-              className={`block min-w-0 truncate text-sm font-medium leading-snug md:text-[15px] ${
-                done ? 'text-muted line-through decoration-muted/70' : 'text-ink'
-              }`}
-            >
-              {task.title}
-            </span>
-            {hasMeta ? (
+            <span className="flex min-w-0 items-center gap-2">
               <span
-                data-testid="task-row-meta"
+                className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${
+                  done ? 'text-muted line-through decoration-muted/70' : 'text-ink'
+                }`}
+              >
+                {task.title}
+              </span>
+              {task.in_today ? (
+                <span
+                  data-today-badge
+                  className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-accent"
+                >
+                  <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
+                  Today
+                </span>
+              ) : null}
+            </span>
+            {taskTags.length > 0 ? (
+              <span
+                data-testid="task-row-tags"
                 className={`flex flex-wrap items-center gap-1 ${done ? 'opacity-60' : ''}`}
               >
-                {availableDate ? (
-                  <span
-                    data-available-from={availableDate}
-                    title={`Od: ${availableDate}`}
-                    className={`${metaBadge} border-line bg-paper font-medium text-muted`}
-                  >
-                    Od {shortDateLabel(availableDate, today)}
-                  </span>
-                ) : null}
-                {dueDate ? (
-                  <span
-                    data-due={dueDate}
-                    title={`Deadline: ${dueDate}`}
-                    className={`${metaBadge} font-medium ${dueBadgeClasses[dueState]}`}
-                  >
-                    Deadline {shortDueLabel(dueDate, today)}
-                  </span>
-                ) : null}
-                {task.in_today ? (
-                  <span
-                    data-today-badge
-                    className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-accent"
-                  >
-                    <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
-                    Today
-                  </span>
-                ) : null}
-                {high ? (
-                  <span
-                    data-priority-badge="high"
-                    title="Wysoki priorytet"
-                    aria-label="Wysoki priorytet"
-                    className={`${metaBadge} gap-1 border-accent/30 bg-accent-soft font-semibold text-accent`}
-                  >
-                    <Icon name="flag" className="size-3" />
-                    Wysoki priorytet
-                  </span>
-                ) : null}
                 {taskTags.map((tag) => (
                   <span
                     key={tag.id}
@@ -1056,6 +1029,31 @@ const App = () => {
               </span>
             ) : null}
           </span>
+          {availableDate || dueDate ? (
+            <span
+              data-testid="task-row-dates"
+              className={`flex shrink-0 flex-col items-end gap-1 ${done ? 'opacity-60' : ''}`}
+            >
+              {availableDate ? (
+                <span
+                  data-available-from={availableDate}
+                  title={`Od: ${availableDate}`}
+                  className={`${dateBadge} border-line bg-paper text-muted`}
+                >
+                  Od {shortDateLabel(availableDate, today)}
+                </span>
+              ) : null}
+              {dueDate ? (
+                <span
+                  data-due={dueDate}
+                  title={`Deadline: ${dueDate}`}
+                  className={`${dateBadge} ${dueBadgeClasses[dueState]}`}
+                >
+                  Deadline {shortDueLabel(dueDate, today)}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
         </button>
       </li>
     )

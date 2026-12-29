@@ -62,19 +62,27 @@ A task with status done SHALL be rendered as struck through and muted in every t
 - **THEN** the active task keeps normal dark title text without line-through
 
 ### Requirement: Calm task list
-Task lists SHALL be grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left and a compact content block with a single-line truncated title above a wrapping metadata line shown only when metadata exists. Metadata SHALL include: both non-empty schedule fields as separate badges, `Od` followed by the short local date from available_from and `Deadline` followed by the short local date from due_at where today's deadline reads `Dziś` and overdue deadlines are emphasised; the `Today` indicator as a distinct accent dot with an uppercase label rather than a tag-style pill when in_today is true; a `Wysoki priorytet` badge and accent row tint for high priority; and each active tag as a coloured `#name` pill, while soft-deleted tags stay hidden on the list and appear only archived in the detail view. The marker SHALL show the task kind with a distinct icon (a calendar for events and a document icon for tasks, without a check mark) and the priority with colour. Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews or Inbox labels; description and attributes belong to the task detail view. On phones a row with no metadata SHALL keep a 44 to 52 px touch height and about 14 px title type; rows with metadata may grow to fit the wrapping metadata line.
+Task lists SHALL be grouped rows inside one rounded container with thin dividers instead of separate large cards. Each row SHALL contain a non-interactive marker on the left, a compact content block with a single-line truncated title, an optional Today indicator next to the title, an optional wrapping line under the title containing only active tag pills, and optional right-aligned schedule badges in a vertical column on the right side of the row. The schedule badges SHALL show `Od` followed by the short local date from available_from and `Deadline` followed by the short local date from due_at only when non-empty, where today's deadline reads `Dziś` and overdue deadlines are emphasised; they SHALL NOT appear on the tag line. The `Today` indicator SHALL be a distinct accent dot with an uppercase label sitting next to the title rather than a tag-style pill, and SHALL NOT appear on the tag line. High priority SHALL be represented by a distinct accent row background tint and marker colour instead of any chip or badge, so the tag line contains only tags; soft-deleted tags stay hidden on the list and appear only archived in the detail view. The marker SHALL show the task kind with a distinct icon (a calendar for events and a document icon for tasks, without a check mark) and the priority with colour. Rows SHALL NOT contain a completion circle or any control that changes status or completion directly from the list; status changes belong to the task detail editor. Rows SHALL NOT show description previews or Inbox labels; description and attributes belong to the task detail view. On phones a row with no metadata SHALL keep a 44 to 52 px touch height and about 14 px title type; rows with tags or schedule badges may grow to fit.
 
 #### Scenario: Open task with no metadata
 - **WHEN** an open task with no due date, no available_from, no tags, normal priority and in_today false is shown in a list
-- **THEN** its row shows the task/priority marker and the title only, without a metadata line or a description preview
+- **THEN** its row shows the task/priority marker and the title only, without tag or date lines or a description preview
 
-#### Scenario: Task metadata is shown
+#### Scenario: Task metadata is split by area
 - **WHEN** a task is due today, in Today, has high priority and is tagged
-- **THEN** its row shows the `Deadline Dziś` badge, the plain accent `Today` indicator, the `Wysoki priorytet` badge and the tag pill without a completion control or description preview
+- **THEN** its row shows the plain accent `Today` indicator next to the title, the tag pill alone on the tag line, and the `Deadline Dziś` badge in the right-side dates column, with high priority shown by the row background tint and no priority chip
 
-#### Scenario: Both schedule fields are shown
+#### Scenario: Both schedule fields are shown on the right
 - **WHEN** a task has both available_from and due_at set
-- **THEN** its row shows separate `Od` and `Deadline` badges, while a task with only one of them set shows only that badge
+- **THEN** its row shows separate `Od` and `Deadline` badges stacked in the right-side column, while a task with only one of them set shows only that badge and neither appears on the tag line
+
+#### Scenario: Today is not part of the tag line
+- **WHEN** a task is in Today and has tags
+- **THEN** the Today indicator sits next to the title while the line under the title contains only the tag pills
+
+#### Scenario: High priority is a row highlight
+- **WHEN** a task has high priority
+- **THEN** its row background differs from a normal-priority row and no priority chip or badge appears in the tag line
 
 #### Scenario: Soft-deleted tag is hidden on the list
 - **WHEN** a task references a soft-deleted tag
