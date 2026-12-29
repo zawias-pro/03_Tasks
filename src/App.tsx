@@ -266,6 +266,7 @@ const useBodyScrollLock = (locked: boolean) => {
       body.style.top = previous.bodyTop
       body.style.width = previous.bodyWidth
       window.scrollTo(0, scrollY)
+      window.requestAnimationFrame(() => window.scrollTo(0, scrollY))
     }
   }, [locked])
 }
@@ -1329,8 +1330,8 @@ const App = () => {
                 data-sync-state={syncState}
                 title={syncMessage || syncLabel}
                 aria-label={syncMessage || syncLabel}
-                className={`inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/80 font-medium text-muted ${
-                  syncNeedsAttention ? 'px-2.5 py-1 text-[11px]' : 'p-1.5'
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-panel/80 px-2 font-medium text-muted ${
+                  syncNeedsAttention ? 'text-[11px]' : ''
                 }`}
               >
                 <span className={`size-2 rounded-full ${syncDotClasses[syncState]}`} />

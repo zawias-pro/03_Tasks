@@ -27,6 +27,7 @@
 
 html {
   background: #f7f4ef;
+  scrollbar-gutter: stable;
 }
 
 body {
