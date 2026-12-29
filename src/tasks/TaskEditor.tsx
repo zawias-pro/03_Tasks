@@ -1293,7 +1293,7 @@ const TaskEditor = ({
                                   onChange={(event) =>
                                     updateDraft((current) => ({ ...current, todayTime: event.target.value }))
                                   }
-                                  className="min-h-9 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+                                  className="min-h-9 min-w-0 max-w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
                                 />
                                 {draft.todayTime ? (
                                   <button

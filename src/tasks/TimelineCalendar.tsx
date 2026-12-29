@@ -81,7 +81,7 @@ const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
       </div>
       <div className="overflow-hidden rounded-2xl border border-line bg-line">
         <div className="overflow-x-auto">
-          <div className="min-w-[42rem]">
+          <div className="min-w-[38rem]">
             <div className="grid grid-cols-7 gap-px bg-line">
               {weekdays.map((weekday) => (
                 <div key={weekday} className="bg-paper/80 px-2 py-1.5 text-center text-[11px] font-medium text-muted">
@@ -114,7 +114,7 @@ const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
                         {day.getDate()}
                       </span>
                     </div>
-                    <div className="space-y-1">
+                    <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5">
                       {dayTasks.map((task) => {
                         const done = task.status === 'done'
                         const event = (task.kind ?? 'task') === 'event'

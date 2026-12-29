@@ -131,7 +131,7 @@ const TagsView = ({ tags, tasks, onArchive, onRestore, onRename, onColor }: Prop
                             void onColor(tag.id, event.target.value)
                           }}
                           aria-label={`Kolor tagu ${tag.name}`}
-                          className="rounded-xl border border-line bg-panel px-2 py-1.5 text-xs font-medium text-ink outline-none"
+                          className="min-w-0 max-w-full rounded-xl border border-line bg-panel px-2 py-1.5 text-xs font-medium text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15"
                         >
                           <option value="">Automatyczny</option>
                           {tagColorOptions.map((option) => (

@@ -1135,6 +1135,7 @@ const App = () => {
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="flex min-w-0 items-center gap-2">
               <span
+                title={task.title}
                 className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${titleTone}`}
               >
                 {task.title}
@@ -1311,7 +1312,7 @@ const App = () => {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/95 backdrop-blur">
-          <div className={`mx-auto flex w-full items-center gap-2 px-4 py-2.5 sm:px-6 md:py-3 lg:px-10 ${wideLayout ? 'max-w-[110rem]' : 'max-w-4xl'}`}>
+          <div className={`mx-auto flex w-full items-center gap-2 px-4 py-2.5 sm:px-6 md:py-3 lg:px-10 ${wideLayout ? 'max-w-[110rem]' : 'max-w-6xl'}`}>
             <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
               <div className="min-w-0">
                 <h1 className="truncate text-base font-semibold tracking-tight text-ink">{heading}</h1>
@@ -1350,7 +1351,7 @@ const App = () => {
 
         <main
           className={`mx-auto w-full flex-1 px-4 pb-28 pt-3 sm:px-6 md:pb-16 md:pt-4 lg:px-10 lg:pt-6 ${
-            wideLayout ? 'max-w-[110rem]' : 'max-w-4xl'
+            wideLayout ? 'max-w-[110rem]' : 'max-w-6xl'
           }`}
         >
           <div className="hidden items-end justify-between gap-4 md:flex">
@@ -1634,8 +1635,8 @@ const App = () => {
                       </button>
                     </div>
                   </div>
-                  <div className="mt-3 grid gap-4 xl:grid-cols-2">
-                    <section data-testid="week-backlog">
+                  <div className="mt-3 grid grid-cols-1 gap-4 2xl:grid-cols-2">
+                    <section data-testid="week-backlog" className="min-w-0">
                       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
                         <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Backlog</h3>
                         <span className="text-[11px] tabular-nums text-muted">{backlogTasks.length}</span>
@@ -1666,7 +1667,7 @@ const App = () => {
                         ) : null}
                       </ul>
                     </section>
-                    <section data-testid="week-planned">
+                    <section data-testid="week-planned" className="min-w-0">
                       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
                         <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
                           Zaplanowane w tygodniu
@@ -1990,7 +1991,7 @@ const App = () => {
       </nav>
 
       {toast ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9.75rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 md:bottom-6 md:justify-end md:px-6">
+        <div className="pointer-events-none fixed inset-x-0 bottom-[calc(9.75rem+env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 md:bottom-6 md:justify-end md:px-6">
           <div
             role="status"
             aria-live="polite"

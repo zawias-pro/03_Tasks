@@ -45,7 +45,7 @@ Plan tygodnia SHALL show a selected Monday-to-Sunday week with previous, next an
 
 #### Scenario: Planner is wide on desktop and stacks when narrow
 - **WHEN** Plan tygodnia is open on a wide desktop viewport
-- **THEN** its content expands beyond the list width so Backlog and Zaplanowane w tygodniu have room, while on narrower viewports the two sections stack in one column
+- **THEN** its content expands beyond the list width so Backlog and Zaplanowane w tygodniu have room, while on narrower viewports the two sections stack in one column until the 2xl breakpoint and stack below it
 
 #### Scenario: Deleted tasks are isolated
 - **WHEN** a task has deleted_at set

@@ -1014,6 +1014,17 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Wszystkie').click()
     cy.get('header h1').should('contain', 'Wszystkie zadania')
     cy.get('header button[aria-label="Menu"]').click()
+    cy.get('[data-testid="mobile-menu"]').contains('button', 'Plan tygodnia').click()
+    cy.get('[data-testid="week-planner"]').should('be.visible')
+    cy.window().should((win) => {
+      expect(win.document.documentElement.scrollWidth).to.be.at.most(win.innerWidth)
+    })
+    cy.get('[data-testid="plan-backlog-action"]').first().should(($button) => {
+      const rect = $button[0].getBoundingClientRect()
+      expect(rect.right).to.be.at.most(390)
+      expect(rect.left).to.be.at.least(0)
+    })
+    cy.get('header button[aria-label="Menu"]').click()
     cy.get('[data-testid="mobile-menu"]').contains('button', 'Usunięte').should('be.visible')
   })
 
