@@ -1,5 +1,17 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { formatLocalDate, formatLocalDateTime, localDateKey, toLocalDateTimeInput } from '../lib/dates.ts'
+import {
+  formatLocalDate,
+  formatLocalDateTime,
+  formatOptionalLocalDateTime,
+  addDaysKey,
+  formatWeekRange,
+  fromOptionalLocalDateTimeInput,
+  localDateKey,
+  toLocalDateTimeInput,
+  toOptionalLocalDateTimeInput,
+  weekEndKey,
+  weekStartKey,
+} from '../lib/dates.ts'
 import { errorMessage } from '../lib/errors.ts'
 import type {
   LocalComment,
@@ -47,6 +59,10 @@ type DetailField =
   | 'kind'
   | 'dueAt'
   | 'availableFrom'
+  | 'plannedWeek'
+  | 'todayTime'
+  | 'startsAt'
+  | 'endsAt'
   | 'reminderAt'
   | 'reminderRepeat'
   | 'cadence'
@@ -63,6 +79,10 @@ type Draft = {
   tags: string[]
   availableFrom: string
   dueAt: string
+  plannedWeek: string
+  todayTime: string
+  startsAt: string
+  endsAt: string
   reminderAt: string
   reminderRepeat: string
   recurrenceKind: RecurrenceKind
@@ -150,6 +170,10 @@ const draftFromTask = (task: LocalTask): Draft => ({
   tags: task.tags ?? [],
   availableFrom: toDateInput(task.available_from),
   dueAt: toDateInput(task.due_at),
+  plannedWeek: task.planned_week || '',
+  todayTime: task.today_time || '',
+  startsAt: toOptionalLocalDateTimeInput(task.starts_at),
+  endsAt: toOptionalLocalDateTimeInput(task.ends_at),
   reminderAt: toLocalDateTimeInput(task.reminder_at),
   reminderRepeat: String(task.reminder_repeat_minutes > 0 ? task.reminder_repeat_minutes : ''),
   recurrenceKind: task.recurrence_kind ?? 'none',
@@ -163,13 +187,16 @@ const cadenceInputFromDraft = (draft: Draft) => {
   let reminderRepeatMinutes = 0
   if (draft.reminderAt) reminderRepeatMinutes = Number(draft.reminderRepeat) > 0 ? Number(draft.reminderRepeat) : 30
   return {
+    kind: draft.kind,
     recurrenceKind: draft.recurrenceKind,
     recurrenceInterval: Number(draft.recurrenceInterval) > 0 ? Number(draft.recurrenceInterval) : 0,
     recurrenceWeekdays: draft.recurrenceWeekdays,
     recurrenceDay: Number(draft.recurrenceDay) > 0 ? Number(draft.recurrenceDay) : 0,
     recurrenceAnchor: draft.recurrenceAnchor.trim(),
-    availableFrom: draft.availableFrom,
-    dueAt: draft.dueAt,
+    availableFrom: draft.kind === 'event' ? '' : draft.availableFrom,
+    dueAt: draft.kind === 'event' ? '' : draft.dueAt,
+    startsAt: draft.kind === 'event' ? draft.startsAt : '',
+    endsAt: draft.kind === 'event' ? draft.endsAt : '',
     reminderAt: draft.reminderAt,
     reminderRepeatMinutes,
   }
@@ -178,6 +205,7 @@ const cadenceInputFromDraft = (draft: Draft) => {
 const changesFromDraft = (draft: Draft): Partial<LocalTask> => {
   let repeatValue = 0
   if (draft.reminderAt) repeatValue = Number(draft.reminderRepeat) > 0 ? Number(draft.reminderRepeat) : 30
+  const event = draft.kind === 'event'
   return {
     title: draft.title.trim(),
     description: draft.description,
@@ -186,10 +214,14 @@ const changesFromDraft = (draft: Draft): Partial<LocalTask> => {
     priority: draft.priority,
     kind: draft.kind,
     inbox: draft.inbox,
-    in_today: draft.inToday,
+    in_today: event ? false : draft.inToday,
     tags: draft.tags,
-    available_from: fromDateInput(draft.availableFrom),
-    due_at: fromDateInput(draft.dueAt),
+    available_from: event ? '' : fromDateInput(draft.availableFrom),
+    due_at: event ? '' : fromDateInput(draft.dueAt),
+    planned_week: event || !draft.plannedWeek ? '' : draft.plannedWeek,
+    today_time: event || !draft.inToday || !draft.todayTime ? '' : draft.todayTime,
+    starts_at: event ? fromOptionalLocalDateTimeInput(draft.startsAt) : '',
+    ends_at: event ? fromOptionalLocalDateTimeInput(draft.endsAt) : '',
     reminder_at: fromLocalInput(draft.reminderAt),
     reminder_repeat_minutes: repeatValue,
     recurrence_kind: draft.recurrenceKind,
@@ -306,6 +338,11 @@ const availableHistoryValue = (value: unknown) => {
   return text ? formatLocalDate(text) : 'brak'
 }
 
+const eventDateHistoryValue = (value: unknown) => {
+  const text = snapshotText(value)
+  return text ? formatOptionalLocalDateTime(text) : 'brak'
+}
+
 const booleanHistoryValue = (value: unknown) => {
   if (value === true) return 'Tak'
   if (value === false) return 'Nie'
@@ -325,10 +362,18 @@ const eventChanges = (event: LocalEvent, tags: LocalTag[], tasks: LocalTask[], t
     const changes: EventChange[] = []
     const nextTitle = snapshotText(snapshot.title)
     if (nextTitle) changes.push({ label: 'Następne zadanie', text: nextTitle })
-    const availableFrom = snapshotText(snapshot.available_from)
-    changes.push({ label: 'Od', text: availableFrom ? formatLocalDate(availableFrom) : 'brak' })
-    const dueAt = snapshotText(snapshot.due_at)
-    changes.push({ label: 'Deadline', text: dueAt ? formatLocalDate(dueAt) : 'brak' })
+    const itemKind = snapshotText(snapshot.kind) === 'event' ? 'event' : 'task'
+    if (itemKind === 'event') {
+      const startsAt = snapshotText(snapshot.starts_at)
+      changes.push({ label: 'Początek', text: startsAt ? formatOptionalLocalDateTime(startsAt) : 'brak' })
+      const endsAt = snapshotText(snapshot.ends_at)
+      changes.push({ label: 'Koniec', text: endsAt ? formatOptionalLocalDateTime(endsAt) : 'brak' })
+    } else {
+      const availableFrom = snapshotText(snapshot.available_from)
+      changes.push({ label: 'Od', text: availableFrom ? formatLocalDate(availableFrom) : 'brak' })
+      const dueAt = snapshotText(snapshot.due_at)
+      changes.push({ label: 'Deadline', text: dueAt ? formatLocalDate(dueAt) : 'brak' })
+    }
     const reminderAt = snapshotText(snapshot.reminder_at)
     const reminderRepeat = Number(snapshotText(snapshot.reminder_repeat_minutes))
     changes.push({
@@ -381,6 +426,17 @@ const eventChanges = (event: LocalEvent, tags: LocalTag[], tasks: LocalTask[], t
     { key: 'in_today', label: 'Today', format: booleanHistoryValue },
     { key: 'available_from', label: 'Od', format: availableHistoryValue },
     { key: 'due_at', label: 'Deadline', format: dueHistoryValue },
+    {
+      key: 'planned_week',
+      label: 'Tydzień',
+      format: (value) => {
+        const text = snapshotText(value)
+        return text ? formatWeekRange(text) : 'brak'
+      },
+    },
+    { key: 'today_time', label: 'Godzina w Today', format: (value) => snapshotText(value) || 'brak' },
+    { key: 'starts_at', label: 'Początek', format: eventDateHistoryValue },
+    { key: 'ends_at', label: 'Koniec', format: eventDateHistoryValue },
     { key: 'reminder_at', label: 'Przypomnienie', format: dateHistoryValue },
     {
       key: 'reminder_repeat_minutes',
@@ -486,6 +542,7 @@ const TaskEditor = ({
   onOpenTask,
 }: Props) => {
   const [draft, setDraft] = useState<Draft>(() => draftFromTask(task))
+  const [todayKey] = useState(() => localDateKey(new Date()))
   const draftRef = useRef<Draft>(draft)
   const lastSavedRef = useRef(JSON.stringify(changesFromDraft(draftFromTask(task))))
   const saveTimer = useRef<number | null>(null)
@@ -511,6 +568,7 @@ const TaskEditor = ({
   const [commentBusy, setCommentBusy] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [planningNotice, setPlanningNotice] = useState('')
   const [completionPrompt, setCompletionPrompt] = useState<{
     resolution: Exclude<TaskResolution, ''>
     completedDateKey: string
@@ -887,6 +945,82 @@ const TaskEditor = ({
   let reminderRepeatLabel = 'Brak'
   if (draft.reminderRepeat) reminderRepeatLabel = `${draft.reminderRepeat} min`
   else if (draft.reminderAt) reminderRepeatLabel = '30 min'
+  const currentWeek = weekStartKey(todayKey)
+  const weekChoices = Array.from({ length: 23 }, (_, index) => addDaysKey(currentWeek, (index - 4) * 7))
+  if (draft.plannedWeek && !weekChoices.includes(draft.plannedWeek)) weekChoices.push(draft.plannedWeek)
+  weekChoices.sort()
+  const optionalDateTimeOrder = (value: string) => (value.length === 10 ? `${value}T00:00` : value)
+
+  const handleKindChange = (kind: TaskKind) => {
+    setError('')
+    setPlanningNotice('')
+    updateDraft((current) => {
+      if (kind === current.kind) return current
+      if (kind === 'event') {
+        return {
+          ...current,
+          kind,
+          startsAt: current.startsAt || current.dueAt || '',
+          endsAt: current.endsAt || '',
+          availableFrom: '',
+          dueAt: '',
+          plannedWeek: '',
+          inToday: false,
+          todayTime: '',
+        }
+      }
+      return {
+        ...current,
+        kind,
+        dueAt: current.dueAt || (current.startsAt ? current.startsAt.slice(0, 10) : ''),
+        startsAt: '',
+        endsAt: '',
+      }
+    })
+    setEditingField(null)
+  }
+
+  const handleAvailableFromChange = (value: string) => {
+    const current = draftRef.current
+    if (value && current.plannedWeek && weekEndKey(current.plannedWeek) < value) {
+      setPlanningNotice('Nie można zaplanować tygodnia kończącego się przed datą Od. Usunięto plan tygodnia.')
+      updateDraft((latest) => ({ ...latest, availableFrom: value, plannedWeek: '' }))
+      return
+    }
+    setPlanningNotice('')
+    updateDraft((latest) => ({ ...latest, availableFrom: value }))
+  }
+
+  const handlePlannedWeekChange = (value: string) => {
+    const current = draftRef.current
+    if (value && current.availableFrom && weekEndKey(value) < current.availableFrom) {
+      setPlanningNotice('Nie można zaplanować tygodnia kończącego się przed datą Od.')
+      return
+    }
+    setPlanningNotice('')
+    updateDraft((latest) => ({ ...latest, plannedWeek: value }))
+  }
+
+  const handleStartsAtChange = (value: string) => {
+    const current = draftRef.current
+    if (value && current.endsAt && optionalDateTimeOrder(current.endsAt) < optionalDateTimeOrder(value)) {
+      setPlanningNotice('Koniec wydarzenia był przed początkiem. Usunięto koniec.')
+      updateDraft((latest) => ({ ...latest, startsAt: value, endsAt: '' }))
+      return
+    }
+    setPlanningNotice('')
+    updateDraft((latest) => ({ ...latest, startsAt: value, endsAt: value ? latest.endsAt : '' }))
+  }
+
+  const handleEndsAtChange = (value: string) => {
+    const current = draftRef.current
+    if (value && current.startsAt && optionalDateTimeOrder(value) < optionalDateTimeOrder(current.startsAt)) {
+      setPlanningNotice('Koniec wydarzenia nie może być przed początkiem.')
+      return
+    }
+    setPlanningNotice('')
+    updateDraft((latest) => ({ ...latest, endsAt: value }))
+  }
 
   return (
     <div
@@ -1121,27 +1255,64 @@ const TaskEditor = ({
                       <select
                         aria-label="Typ"
                         value={draft.kind}
-                        onChange={(event) => {
-                          updateDraft((current) => ({ ...current, kind: event.target.value as TaskKind }))
-                          setEditingField(null)
-                        }}
+                        onChange={(event) => handleKindChange(event.target.value as TaskKind)}
                         className={`${inlineFieldClass} max-w-[230px]`}
                       >
                         <option value="task">Zadanie</option>
                         <option value="event">Wydarzenie</option>
                       </select>,
                     )}
-                    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
-                      <span className="text-sm text-muted">Dodaj do Today</span>
-                      <input
-                        type="checkbox"
-                        checked={draft.inToday}
-                        onChange={(event) =>
-                          updateDraft((current) => ({ ...current, inToday: event.target.checked }))
-                        }
-                        className="size-5 accent-[#c96f2e]"
-                      />
-                    </label>
+                    {draft.kind === 'task' ? (
+                      <>
+                        <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
+                          <span className="text-sm text-muted">Dodaj do Today</span>
+                          <input
+                            type="checkbox"
+                            checked={draft.inToday}
+                            onChange={(event) => {
+                              const checked = event.target.checked
+                              updateDraft((current) => ({
+                                ...current,
+                                inToday: checked,
+                                todayTime: checked ? current.todayTime : '',
+                              }))
+                            }}
+                            className="size-5 accent-[#c96f2e]"
+                          />
+                        </label>
+                        {draft.inToday
+                          ? editRow(
+                              'todayTime',
+                              'Godzina w Today',
+                              draft.todayTime || 'Brak',
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="time"
+                                  aria-label="Godzina w Today"
+                                  value={draft.todayTime}
+                                  onChange={(event) =>
+                                    updateDraft((current) => ({ ...current, todayTime: event.target.value }))
+                                  }
+                                  className="min-h-9 rounded-lg border border-line bg-panel px-2.5 py-1.5 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+                                />
+                                {draft.todayTime ? (
+                                  <button
+                                    type="button"
+                                    aria-label="Wyczyść godzinę Today"
+                                    title="Wyczyść godzinę Today"
+                                    onClick={() =>
+                                      updateDraft((current) => ({ ...current, todayTime: '' }))
+                                    }
+                                    className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-muted transition hover:border-ink/20 hover:text-ink"
+                                  >
+                                    <CloseIcon className="size-4" />
+                                  </button>
+                                ) : null}
+                              </div>,
+                            )
+                          : null}
+                      </>
+                    ) : null}
                     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-2.5">
                       <span className="text-sm text-muted">W Inboxie</span>
                       <input
@@ -1159,33 +1330,93 @@ const TaskEditor = ({
                 <section className="rounded-2xl border border-line bg-paper/40">
                   <p className="px-4 pt-4 text-sm font-semibold">Terminy i przypomnienia</p>
                   <div className="mt-2 divide-y divide-line">
-                    {editRow(
-                      'availableFrom',
-                      'Od',
-                      draft.availableFrom || 'Brak',
-                      <DatePicker
-                        id="task-available-from"
-                        ariaLabel="Od"
-                        value={draft.availableFrom}
-                        kind="date"
-                        clearLabel="Wyczyść od"
-                        onChange={(value) => updateDraft((current) => ({ ...current, availableFrom: value }))}
-                        onDone={() => setEditingField(null)}
-                      />,
-                    )}
-                    {editRow(
-                      'dueAt',
-                      'Deadline',
-                      draft.dueAt || 'Brak',
-                      <DatePicker
-                        id="task-due-at"
-                        ariaLabel="Deadline"
-                        value={draft.dueAt}
-                        kind="date"
-                        clearLabel="Wyczyść deadline"
-                        onChange={(value) => updateDraft((current) => ({ ...current, dueAt: value }))}
-                        onDone={() => setEditingField(null)}
-                      />,
+                    {draft.kind === 'event' ? (
+                      <>
+                        {editRow(
+                          'startsAt',
+                          'Początek',
+                          draft.startsAt ? draft.startsAt.replace('T', ' ') : 'Brak',
+                          <DatePicker
+                            id="task-starts-at"
+                            ariaLabel="Początek"
+                            value={draft.startsAt}
+                            kind="optional-time"
+                            clearLabel="Wyczyść początek"
+                            onChange={handleStartsAtChange}
+                            onDone={() => setEditingField(null)}
+                          />,
+                        )}
+                        {draft.startsAt
+                          ? editRow(
+                              'endsAt',
+                              'Koniec',
+                              draft.endsAt ? draft.endsAt.replace('T', ' ') : 'Brak',
+                              <DatePicker
+                                id="task-ends-at"
+                                ariaLabel="Koniec"
+                                value={draft.endsAt}
+                                kind="optional-time"
+                                clearLabel="Wyczyść koniec"
+                                onChange={handleEndsAtChange}
+                                onDone={() => setEditingField(null)}
+                              />,
+                            )
+                          : null}
+                      </>
+                    ) : (
+                      <>
+                        {editRow(
+                          'plannedWeek',
+                          'Tydzień',
+                          draft.plannedWeek ? formatWeekRange(draft.plannedWeek) : 'Brak',
+                          <select
+                            aria-label="Tydzień"
+                            value={draft.plannedWeek}
+                            onChange={(event) => handlePlannedWeekChange(event.target.value)}
+                            className={`${inlineFieldClass} max-w-[230px]`}
+                          >
+                            <option value="">Bez planu</option>
+                            {weekChoices.map((week) => (
+                              <option
+                                key={week}
+                                value={week}
+                                disabled={Boolean(draft.availableFrom) && weekEndKey(week) < draft.availableFrom}
+                              >
+                                {formatWeekRange(week)}
+                                {week === currentWeek ? ' (ten tydzień)' : ''}
+                              </option>
+                            ))}
+                          </select>,
+                        )}
+                        {editRow(
+                          'availableFrom',
+                          'Od',
+                          draft.availableFrom || 'Brak',
+                          <DatePicker
+                            id="task-available-from"
+                            ariaLabel="Od"
+                            value={draft.availableFrom}
+                            kind="date"
+                            clearLabel="Wyczyść od"
+                            onChange={handleAvailableFromChange}
+                            onDone={() => setEditingField(null)}
+                          />,
+                        )}
+                        {editRow(
+                          'dueAt',
+                          'Deadline',
+                          draft.dueAt || 'Brak',
+                          <DatePicker
+                            id="task-due-at"
+                            ariaLabel="Deadline"
+                            value={draft.dueAt}
+                            kind="date"
+                            clearLabel="Wyczyść deadline"
+                            onChange={(value) => updateDraft((current) => ({ ...current, dueAt: value }))}
+                            onDone={() => setEditingField(null)}
+                          />,
+                        )}
+                      </>
                     )}
                     {editRow(
                       'reminderAt',
@@ -1330,8 +1561,10 @@ const TaskEditor = ({
                             </label>
                           ) : null}
                           <p className="text-xs leading-relaxed text-muted">
-                            Po ukończeniu zadania z rozwiązaniem Wykonane powstanie następne z relacją follows. Od,
-                            Deadline i przypomnienie zostaną przesunięte zgodnie z kadencją.
+                            Po ukończeniu zadania z rozwiązaniem Wykonane powstanie następne z relacją follows.{' '}
+                            {draft.kind === 'event'
+                              ? 'Początek, Koniec i przypomnienie zostaną przesunięte zgodnie z kadencją.'
+                              : 'Od, Deadline i przypomnienie zostaną przesunięte zgodnie z kadencją.'}
                           </p>
                         </div>
                       ),
@@ -1664,6 +1897,14 @@ const TaskEditor = ({
             {error ? (
               <p className="mx-4 mb-3 rounded-xl border border-danger/20 bg-danger-soft px-3 py-2 text-sm text-danger sm:mx-6">
                 {error}
+              </p>
+            ) : null}
+            {planningNotice ? (
+              <p
+                data-testid="planning-notice"
+                className="mx-4 mb-3 rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn sm:mx-6"
+              >
+                {planningNotice}
               </p>
             ) : null}
 

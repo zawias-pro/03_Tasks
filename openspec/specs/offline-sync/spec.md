@@ -28,7 +28,7 @@ Quick capture SHALL accept only a title, SHALL require the title to be non-empty
 - **THEN** the task appears in Inbox immediately, the capture input clears and the change is queued in the outbox
 
 ### Requirement: Outbox and idempotent sync
-Every local create, update and delete SHALL be queued in the Dexie outbox with its collection, entity id, operation and payload. The outbox SHALL coalesce repeated changes to the same entity, SHALL drain sequentially to PocketBase, SHALL reuse client-generated ids so a retry is idempotent, and SHALL keep failed items queued for a later retry.
+Every local create, update and delete SHALL be queued in the Dexie outbox with its collection, entity id, operation and payload, including planned_week, today_time, starts_at and ends_at for tasks. The outbox SHALL coalesce repeated changes to the same entity, SHALL drain sequentially to PocketBase, SHALL reuse client-generated ids so a retry is idempotent, and SHALL keep failed items queued for a later retry.
 
 #### Scenario: Offline edits upload on reconnect
 - **WHEN** the device made edits offline and the network or VPN returns

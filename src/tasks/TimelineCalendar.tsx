@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { localDateKey } from '../lib/dates.ts'
+import { addDaysKey, localDateKey, optionalLocalTime } from '../lib/dates.ts'
 import type { LocalTask } from '../model.ts'
 
 type Props = {
@@ -11,15 +11,6 @@ type Props = {
 const weekdays = ['pon', 'wt', 'śr', 'czw', 'pt', 'sob', 'niedz']
 const navButton =
   'inline-flex h-8 min-w-8 items-center justify-center rounded-xl border border-line bg-panel px-2.5 text-xs font-medium text-ink transition hover:border-accent/40'
-
-const dueTime = (value: string) => {
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'))
-  if (Number.isNaN(date.getTime())) return ''
-  const hours = date.getHours()
-  const minutes = date.getMinutes()
-  if (hours === 0 && minutes === 0) return ''
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
-}
 
 const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
   const [cursor, setCursor] = useState(() => {
@@ -34,15 +25,35 @@ const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
   const cellCount = Math.ceil((offset + daysInMonth) / 7) * 7
   const days = Array.from({ length: cellCount }, (_, index) => new Date(year, month, 1 - offset + index))
   const tasksByDay = new Map<string, LocalTask[]>()
-  for (const task of tasks) {
-    if (!task.due_at) continue
-    const key = localDateKey(task.due_at)
+  const addToDay = (key: string, task: LocalTask) => {
     const list = tasksByDay.get(key)
     if (list) list.push(task)
     else tasksByDay.set(key, [task])
   }
+  for (const task of tasks) {
+    const event = (task.kind ?? 'task') === 'event'
+    const startValue = event ? task.starts_at || task.due_at : task.due_at
+    if (!startValue) continue
+    const startKey = localDateKey(startValue)
+    if (!startKey) continue
+    if (!event) {
+      addToDay(startKey, task)
+      continue
+    }
+    const endKey = task.ends_at ? localDateKey(task.ends_at) : startKey
+    let key = startKey
+    let guard = 0
+    while (key && key <= (endKey >= startKey ? endKey : startKey) && guard < 400) {
+      addToDay(key, task)
+      guard += 1
+      if (key === (endKey >= startKey ? endKey : startKey)) break
+      key = addDaysKey(key, 1)
+    }
+  }
+  const sortValue = (task: LocalTask) =>
+    (task.kind ?? 'task') === 'event' ? task.starts_at || task.due_at : task.due_at
   for (const list of tasksByDay.values()) {
-    list.sort((left, right) => left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pl'))
+    list.sort((left, right) => sortValue(left).localeCompare(sortValue(right)) || left.title.localeCompare(right.title, 'pl'))
   }
   const shiftMonth = (delta: number) => setCursor((current) => new Date(current.getFullYear(), current.getMonth() + delta, 1))
   const goToday = () => {
@@ -108,9 +119,7 @@ const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
                         const done = task.status === 'done'
                         const event = (task.kind ?? 'task') === 'event'
                         const high = task.priority === 'high'
-                        const futureAvailable =
-                          Boolean(task.available_from) && localDateKey(task.available_from) > today
-                        const time = dueTime(task.due_at)
+                        const time = optionalLocalTime(event ? task.starts_at || task.due_at : task.due_at)
                         let pillTone = 'border-l-muted/50 bg-paper/60 text-ink'
                         if (done) pillTone = 'border-l-muted/40 bg-paper/50 text-muted line-through'
                         else if (event) pillTone = 'border-l-ok bg-ok-soft/60 text-ink'
@@ -122,7 +131,8 @@ const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
                             data-testid="calendar-task"
                             onClick={() => onOpenTask(task.id)}
                             title={`${task.title}${time ? ` ${time}` : ''}`}
-                            className={`flex w-full min-w-0 items-center gap-1 rounded-md border border-line border-l-[3px] px-1 py-0.5 text-left text-[11px] font-medium leading-tight transition hover:border-accent/40 ${pillTone} ${futureAvailable ? 'opacity-50' : ''}`}
+                            data-kind={event ? 'event' : 'task'}
+                            className={`flex w-full min-w-0 items-center gap-1 rounded-md border border-line border-l-[3px] px-1 py-0.5 text-left text-[11px] font-medium leading-tight transition hover:border-accent/40 ${pillTone}`}
                           >
                             <span className="min-w-0 flex-1 truncate">{task.title}</span>
                             {time ? <span className="shrink-0 text-[10px] opacity-70">{time}</span> : null}

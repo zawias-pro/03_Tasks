@@ -6,7 +6,7 @@ Define a task's fields, allowed states, tags, relations, manual focus flags and 
 ## Requirements
 
 ### Requirement: Task fields and ownership
-Every task SHALL have an id, workspace, title, description, status, resolution, inbox flag, today flag, priority, kind, tag ids, available_from, due_at, reminder fields, recurrence fields, completed_at, deleted_at, created and updated timestamps. A task SHALL belong to exactly one workspace, and its title SHALL be non-empty after trimming.
+Every task SHALL have an id, workspace, title, description, status, resolution, inbox flag, today flag, today_time, planned_week, priority, kind, tag ids, available_from, due_at, starts_at, ends_at, reminder fields, recurrence fields, completed_at, deleted_at, created and updated timestamps. A task SHALL belong to exactly one workspace, and its title SHALL be non-empty after trimming.
 
 #### Scenario: Quick capture creates an open Inbox task
 - **WHEN** the user captures a trimmed title
@@ -58,22 +58,34 @@ A task priority SHALL be normal or high, defaulting to normal.
 - **THEN** the write is rejected
 
 ### Requirement: Task and event kind
-Every task SHALL have kind task or event, defaulting to task when omitted. An event SHALL support the same due dates, tags, reminders, cadence, relations, comments, resolution, deletion and audit history as a task. Kind SHALL change only through explicit editor or API writes, and cadence creation SHALL preserve the source kind.
+Every task SHALL have kind task or event, defaulting to task when omitted. Tasks SHALL use available_from, due_at, in_today, today_time and planned_week and SHALL store empty starts_at and ends_at. Events SHALL use starts_at and optional ends_at and SHALL store empty due_at, available_from, planned_week and today_time with in_today false. An event SHALL support the same tags, reminders, cadence, relations, comments, resolution, deletion and audit history as a task. Kind SHALL change only through explicit editor or API writes, and cadence creation SHALL preserve the source kind.
 
 #### Scenario: New items default to task
 - **WHEN** a user captures a task or an API client creates a task without kind
-- **THEN** the stored kind is task
+- **THEN** the stored kind is task with empty starts_at and ends_at
 
-#### Scenario: Event supports normal fields
-- **WHEN** a task is saved with kind event, due date, tags and a comment
-- **THEN** all of them are stored and visible in the editor and audit history
+#### Scenario: Event supports start and optional end
+- **WHEN** a task is saved with kind event, starts_at, optional ends_at, tags and a comment
+- **THEN** starts_at and ends_at are stored, due_at and available_from stay empty, and tags, comment and history stay visible
+
+#### Scenario: Event end validation
+- **WHEN** an event is saved with ends_at without starts_at or with ends_at before starts_at
+- **THEN** the write is refused
+
+#### Scenario: Event keeps time optional
+- **WHEN** an event starts_at is a local date without a time
+- **THEN** it is stored as local midnight and displayed as an all-day event, while a date with a time shows that local time
+
+#### Scenario: Legacy event due date migrates to start
+- **WHEN** an existing event has due_at before the migration
+- **THEN** starts_at receives due_at, due_at and available_from are cleared, in_today is false and today_time is empty
 
 #### Scenario: Cadence keeps kind
 - **WHEN** an event with cadence is completed
-- **THEN** the generated next task also has kind event
+- **THEN** the generated next task also has kind event, shifted starts_at and ends_at, and empty due_at and available_from
 
 ### Requirement: Manual Inbox and Today focus
-The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only through an explicit user edit. The Today flag SHALL be set only through an explicit user edit; due dates, availability dates and cadence creation SHALL never set or clear it.
+The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only through an explicit user edit. The Today flag SHALL be set only through an explicit user edit; due dates, availability dates and cadence creation SHALL never set or clear it. A task in Today MAY carry an optional today_time in HH:MM format, cleared when Today is unchecked; invalid times and times on tasks outside Today are refused or cleared by the server. Tasks SHALL have no planned day or planned time field other than planned_week and Today.
 
 #### Scenario: Task remains in Inbox until moved manually
 - **WHEN** a captured task has tags, a due date or a cadence assigned without changing its Inbox flag
@@ -82,6 +94,29 @@ The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only t
 #### Scenario: Today stays manual
 - **WHEN** a task becomes due today or becomes available today
 - **THEN** it does not appear in Today unless its Today flag is set
+
+#### Scenario: Today time is optional
+- **WHEN** a task is in Today with today_time 18:00
+- **THEN** the list shows Today with 18:00, and unchecking Today clears today_time
+
+#### Scenario: Planning is week-only
+- **WHEN** a task is planned
+- **THEN** only planned_week is stored as a Monday date, with no specific planned day or planned time
+
+### Requirement: Weekly planning field
+A task SHALL carry planned_week as an empty string or a Monday local date in YYYY-MM-DD format. Assigning a week whose Sunday precedes the local date of available_from SHALL be refused in the app and by the server. Moving a task back to backlog SHALL clear planned_week. Events SHALL never carry planned_week.
+
+#### Scenario: Assign and clear a week
+- **WHEN** a user assigns a task to a Monday week and later clears it
+- **THEN** planned_week stores that Monday date and clearing returns the task to backlog
+
+#### Scenario: Week before Od is refused
+- **WHEN** a task has available_from on a date after the Sunday of the chosen planned_week
+- **THEN** the assignment is refused and no invalid planned_week is stored
+
+#### Scenario: Non-Monday week is refused
+- **WHEN** an API client sends planned_week that is not a Monday or not YYYY-MM-DD
+- **THEN** the server refuses the write
 
 ### Requirement: Tags replace projects
 Tasks SHALL be organised with tags instead of project containers. A task MAY hold multiple tag ids; a tag SHALL have a name unique within a workspace among active tags and MAY have a colour. Tag names SHALL be trimmed and non-empty. Tags SHALL be soft-deleted with deleted_at: hard delete SHALL be disabled, and deleting a tag SHALL hide it from navigation, pickers, filters and search while preserving its row, name, colour, task tag ids on active and soft-deleted tasks, and audit history. Creating a tag with the same name as a soft-deleted tag SHALL create a new active tag with a new id. Restoring a soft-deleted tag SHALL clear deleted_at and SHALL be refused while another active tag already uses that name. Renaming a tag SHALL trim the new name and refuse an empty name or one already used by another active tag; changing its colour SHALL store a palette colour or an empty value for automatic colouring. Rename and colour changes SHALL queue through offline sync and be recorded as tag update events.

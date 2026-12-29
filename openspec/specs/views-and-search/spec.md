@@ -6,22 +6,49 @@ Define the fixed task views, offline navigation, tag filtering and search behavi
 ## Requirements
 
 ### Requirement: Fixed views
-The app SHALL expose these views: Inbox (non-deleted tasks with inbox true), Today (non-deleted tasks with in_today true), Kadencje (non-deleted tasks with recurrence_kind other than none), Timeline (non-deleted tasks with due_at), Wszystkie (all non-deleted tasks), Usunięte (all soft-deleted tasks) and Szukaj (a separate search view). Active views and their counts SHALL apply the Done visibility window, while Usunięte SHALL show every soft-deleted task regardless of status or age. Each task view SHALL show its current count. The Dostępne teraz filter SHALL NOT be shown. Kadencje SHALL show future unavailable tasks, whose available_from is after the current local date, greyed out while still selectable. Any task whose available_from is after the current local date SHALL be shown greyed out in every active list and in the calendar while remaining selectable, and SHALL NOT be struck through unless its status is done.
+The app SHALL expose these views: Inbox (non-deleted tasks with inbox true), Today (non-deleted tasks with in_today true), Plan tygodnia (tasks planned in the selected week plus a backlog), Kadencje (non-deleted tasks with recurrence_kind other than none), Timeline (non-deleted tasks with due_at and shown events with starts_at), Wszystkie (all non-deleted tasks), Usunięte (all soft-deleted tasks) and Szukaj (a separate search view). Active views and their counts SHALL apply the Done visibility window, while Usunięte SHALL show every soft-deleted task regardless of status or age. Each task view SHALL show its current count. The Dostępne teraz filter SHALL NOT be shown. A task whose available_from is after the current local date SHALL be hidden from Inbox, Today, Plan tygodnia, Timeline and the calendar, while Kadencje, Wszystkie and Szukaj SHALL show it greyed out without a strikethrough unless its status is done. Counts follow the same visibility rules. Kadencje SHALL show future unavailable tasks while still selectable.
 
 #### Scenario: Recurring tasks appear in Kadencje
 - **WHEN** a task recurs with available_from today or earlier, another recurs with available_from in the future, and a third task does not recur
 - **THEN** both recurring tasks appear in Kadencje with the future one greyed out, and the non-recurring task does not appear
 
-#### Scenario: Future available task is greyed without line-through
-- **WHEN** a task has available_from after the current local date and is shown in Wszystkie, Timeline, search or the calendar
-- **THEN** its row or calendar pill is greyed out without a strikethrough, while done tasks keep their strikethrough
+#### Scenario: Future available task is hidden from working views
+- **WHEN** a task has available_from after the current local date
+- **THEN** it does not appear in Inbox, Today, Plan tygodnia, Timeline or the calendar
+
+#### Scenario: Future available task is greyed without line-through in browsing views
+- **WHEN** a task has available_from after the current local date and is shown in Wszystkie, Kadencje or search
+- **THEN** its row is greyed out without a strikethrough, while done tasks keep their strikethrough
+
+### Requirement: Weekly planning view
+Plan tygodnia SHALL show a selected Monday-to-Sunday week with previous, next and Ten tydzień navigation, a Backlog column and a Zaplanowane w tygodniu column. Backlog SHALL list open non-deleted tasks without planned_week whose available_from is today or earlier, sorted by Deadline with undated tasks last, then high priority first, then title. The planned column SHALL list tasks whose planned_week equals the selected Monday, keeping the Done visibility window. Assigning a backlog task to the selected week SHALL set planned_week to that Monday, removing a task from the week SHALL clear planned_week, and a task may also be assigned a week from the task editor. Tasks SHALL never be assigned to a specific day or hour. Assignment to a week ending before available_from SHALL be blocked.
+
+#### Scenario: Plan a task into a week and back to backlog
+- **WHEN** the user opens Plan tygodnia, assigns a backlog task to the selected week, then removes it from the week
+- **THEN** the task moves between Backlog and Zaplanowane w tygodniu and planned_week stores or clears the selected Monday date
+
+#### Scenario: Week navigation changes the planned list
+- **WHEN** the user moves to the next week and returns with Ten tydzień
+- **THEN** the label and planned tasks follow the selected Monday and the original week restores its tasks
+
+#### Scenario: Backlog hides future Od and sorts by deadline and priority
+- **WHEN** tasks with different deadlines, priorities and future available_from are considered for the backlog
+- **THEN** future tasks are absent and the rest sort by Deadline, high priority, then title
+
+#### Scenario: Week before Od is blocked
+- **WHEN** the selected week ends before a task's available_from local date
+- **THEN** assigning that task to the week is refused and the task keeps its previous planned_week
+
+#### Scenario: Planner has no day columns
+- **WHEN** the user opens Plan tygodnia
+- **THEN** the view contains only Backlog and Zaplanowane w tygodniu, with no per-day columns or hour pickers
 
 #### Scenario: Deleted tasks are isolated
 - **WHEN** a task has deleted_at set
 - **THEN** it appears in Usunięte and not in Inbox, Today, Kadencje, Timeline, Wszystkie or Szukaj
 
 ### Requirement: Kind filter
-Active views, Kadencje, tag counts, Timeline and search SHALL show tasks only by default and hide events. The Pokaż wydarzenia option SHALL reveal events alongside tasks in Wszystkie, tag-filtered lists, Kadencje, Timeline and search. Events SHALL remain visibly marked with the label Wydarzenie when shown, and Usunięte SHALL continue to show deleted events. The editor SHALL expose a Typ select with Zadanie and Wydarzenie for every task.
+Active views, Kadencje, tag counts, Timeline and search SHALL show tasks only by default and hide events. The Pokaż wydarzenia option SHALL reveal events alongside tasks in Wszystkie, tag-filtered lists, Kadencje, Timeline and search. Events SHALL remain visibly marked with the label Wydarzenie when shown, with Początek and Koniec dates in rows while tasks keep Od and Deadline, and Usunięte SHALL continue to show deleted events. The editor SHALL expose a Typ select with Zadanie and Wydarzenie for every task.
 
 #### Scenario: Search hides events by default
 - **WHEN** an event and a task match the search phrase
@@ -33,10 +60,10 @@ Active views, Kadencje, tag counts, Timeline and search SHALL show tasks only by
 
 #### Scenario: Event is edited like a task
 - **WHEN** the user changes an item to Wydarzenie in the editor
-- **THEN** it leaves the default task lists and remains available with due dates, tags, relations and comments when Pokaż wydarzenia is checked
+- **THEN** it leaves the default task lists, shows Początek and Koniec instead of Od, Deadline and Today, and remains available with starts_at, ends_at, tags, relations and comments when Pokaż wydarzenia is checked
 
 ### Requirement: Timeline by local due date
-In its default Lista mode, Timeline SHALL show non-deleted tasks with due_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL use the selected task sort, defaulting to created descending. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
+In its default Lista mode, Timeline SHALL show non-deleted tasks with due_at and, when Pokaż wydarzenia is checked, non-deleted events with starts_at in chronological sections by local date: Po terminie for dates before the current local date, Dziś for today, Jutro for tomorrow, and one section per later local date ordered ascending. Po terminie SHALL appear first. Tasks inside each section SHALL use the selected task sort, defaulting to created descending. Timeline SHALL use the Done visibility window so recently closed tasks stay visible struck through for 24 hours and then disappear.
 
 #### Scenario: Overdue, today and upcoming tasks are separated
 - **WHEN** the workspace has tasks due before today, today, tomorrow and later dates
@@ -51,7 +78,7 @@ In its default Lista mode, Timeline SHALL show non-deleted tasks with due_at in 
 - **THEN** it remains visible struck through in the Dziś section until 24 hours after completed_at and then disappears
 
 ### Requirement: Timeline calendar view
-Timeline SHALL offer a Lista and Kalendarz toggle, with Lista as the default. In Kalendarz mode the view SHALL render a Monday-first month grid with a Polish month and year label, previous and next month controls, a Dziś control returning to the current month, day numbers with today highlighted, and no sort controls. On wide desktops Kalendarz SHALL expand the content area beyond the list width to use the available width so day cells are wide enough to show meaningful task titles. Each day cell SHALL list the non-deleted tasks due that local date in chronological order, honouring the Pokaż wydarzenia option and the Done visibility window; events, high-priority tasks and done tasks SHALL be visually distinguishable, and tasks with a non-midnight due time SHALL show their local time. Activating a task in a day cell SHALL open the task editor.
+Timeline SHALL offer a Lista and Kalendarz toggle, with Lista as the default. In Kalendarz mode the view SHALL render a Monday-first month grid with a Polish month and year label, previous and next month controls, a Dziś control returning to the current month, day numbers with today highlighted, and no sort controls. On wide desktops Kalendarz SHALL expand the content area beyond the list width to use the available width so day cells are wide enough to show meaningful task titles. Each day cell SHALL list the non-deleted tasks due that local date and events covering that local date from starts_at through ends_at inclusive, in chronological order, honouring the Pokaż wydarzenia option and the Done visibility window; events, high-priority tasks and done tasks SHALL be visually distinguishable, and tasks or events with a non-midnight local time SHALL show it. Activating a task in a day cell SHALL open the task editor.
 
 #### Scenario: Calendar places tasks on due dates
 - **WHEN** tasks are due today and on another day of the current month and the user switches Timeline to Kalendarz
@@ -69,8 +96,12 @@ Timeline SHALL offer a Lista and Kalendarz toggle, with Lista as the default. In
 - **WHEN** the user activates a task in a calendar day cell
 - **THEN** the task editor opens for that task and closing it returns to the same calendar month
 
+#### Scenario: Multi-day event spans calendar days
+- **WHEN** an event starts today at 18:00 and ends tomorrow at 20:00 with Pokaż wydarzenia checked
+- **THEN** its pill with local time appears in both day cells and its list row shows Początek and Koniec
+
 ### Requirement: Done visibility window
-A task with status done SHALL remain visible in active views and tag lists for 24 hours after completed_at, including Inbox, Today, Kadencje, Timeline, Wszystkie and tag-filtered lists. After 24 hours, or when completed_at is missing or invalid, it SHALL be hidden from those views and from their counts and tag counts. In Wszystkie and tag-filtered lists the Pokaż zrobione option SHALL reveal all done tasks regardless of age. Search SHALL keep hiding all done tasks unless Pokaż zrobione is checked. Deleted tasks SHALL remain in Usunięte regardless of status or age.
+A task with status done SHALL remain visible in active views and tag lists for 24 hours after completed_at, including Inbox, Today, Plan tygodnia, Kadencje, Timeline, Wszystkie and tag-filtered lists. After 24 hours, or when completed_at is missing or invalid, it SHALL be hidden from those views and from their counts and tag counts. In Wszystkie and tag-filtered lists the Pokaż zrobione option SHALL reveal all done tasks regardless of age. Search SHALL keep hiding all done tasks unless Pokaż zrobione is checked. Deleted tasks SHALL remain in Usunięte regardless of status or age.
 
 #### Scenario: Done task stays visible for one day
 - **WHEN** a task is marked done now
@@ -78,7 +109,7 @@ A task with status done SHALL remain visible in active views and tag lists for 2
 
 #### Scenario: Old done task disappears from active lists
 - **WHEN** a done task has completed_at older than 24 hours or has no completed_at
-- **THEN** it is hidden from Inbox, Today, Kadencje, Timeline, Wszystkie and tag lists unless Pokaż zrobione is checked
+- **THEN** it is hidden from Inbox, Today, Plan tygodnia, Kadencje, Timeline, Wszystkie and tag lists unless Pokaż zrobione is checked
 
 #### Scenario: Show done reveals old done tasks
 - **WHEN** the user checks Pokaż zrobione in Wszystkie or a tag-filtered list

@@ -22,6 +22,10 @@ export type LocalTask = {
   tags: string[]
   available_from: string
   due_at: string
+  planned_week: string
+  today_time: string
+  starts_at: string
+  ends_at: string
   reminder_at: string
   reminder_repeat_minutes: number
   reminder_last_sent_at: string

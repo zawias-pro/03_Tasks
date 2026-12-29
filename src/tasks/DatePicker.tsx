@@ -9,7 +9,7 @@ type Props = {
   id?: string
   ariaLabel: string
   value: string
-  kind: 'date' | 'datetime'
+  kind: 'date' | 'datetime' | 'optional-time'
   clearLabel: string
   onChange: (value: string) => void
   onDone: () => void
@@ -52,10 +52,13 @@ const DatePicker = ({ id, ariaLabel, value, kind, clearLabel, onChange, onDone }
   const rootRef = useRef<HTMLDivElement>(null)
   const datePart = value.slice(0, 10)
   const selectedDate = dateFromKey(datePart)
-  const timePart = kind === 'datetime' && value.includes('T') ? value.slice(11, 16) : '09:00'
+  const optionalTime = kind === 'optional-time'
+  let timePart = ''
+  if (kind === 'datetime') timePart = value.includes('T') ? value.slice(11, 16) : '09:00'
+  else if (kind === 'optional-time' && value.includes('T')) timePart = value.slice(11, 16)
   const hour = timePart.slice(0, 2)
   const minute = timePart.slice(3, 5)
-  const display = kind === 'datetime' ? value.replace('T', ' ') : value
+  const display = kind === 'date' ? value : value.replace('T', ' ')
   const placeholder = kind === 'datetime' ? 'Wybierz termin' : 'Wybierz datę'
 
   useEffect(() => {
@@ -79,6 +82,10 @@ const DatePicker = ({ id, ariaLabel, value, kind, clearLabel, onChange, onDone }
 
   const setTime = (nextHour: string, nextMinute: string) => {
     if (!datePart) return
+    if (kind === 'optional-time') {
+      onChange(nextHour ? `${datePart}T${nextHour}:${nextMinute || '00'}` : datePart)
+      return
+    }
     onChange(`${datePart}T${nextHour}:${nextMinute}`)
   }
 
@@ -130,6 +137,8 @@ const DatePicker = ({ id, ariaLabel, value, kind, clearLabel, onChange, onDone }
                 onChange(key)
                 setOpen(false)
                 onDone()
+              } else if (kind === 'optional-time') {
+                onChange(timePart ? `${key}T${timePart}` : key)
               } else {
                 onChange(`${key}T${hour}:${minute}`)
               }
@@ -139,7 +148,7 @@ const DatePicker = ({ id, ariaLabel, value, kind, clearLabel, onChange, onDone }
             weekStartsOn={1}
             navLayout="around"
           />
-          {kind === 'datetime' ? (
+          {kind !== 'date' ? (
             <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-3">
               <div className="flex items-center gap-1.5">
                 <select
@@ -149,6 +158,7 @@ const DatePicker = ({ id, ariaLabel, value, kind, clearLabel, onChange, onDone }
                   onChange={(event) => setTime(event.target.value, minute)}
                   className="rounded-lg border border-line bg-panel px-2 py-1.5 text-sm text-ink outline-none focus:border-accent disabled:opacity-50"
                 >
+                  {optionalTime ? <option value="">--</option> : null}
                   {hours.map((item) => (
                     <option key={item} value={item}>
                       {item}
@@ -159,10 +169,11 @@ const DatePicker = ({ id, ariaLabel, value, kind, clearLabel, onChange, onDone }
                 <select
                   aria-label="Minuta"
                   value={minute}
-                  disabled={!selectedDate}
+                  disabled={!selectedDate || (optionalTime && !hour)}
                   onChange={(event) => setTime(hour, event.target.value)}
                   className="rounded-lg border border-line bg-panel px-2 py-1.5 text-sm text-ink outline-none focus:border-accent disabled:opacity-50"
                 >
+                  {optionalTime ? <option value="">--</option> : null}
                   {minutes.map((item) => (
                     <option key={item} value={item}>
                       {item}

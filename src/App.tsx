@@ -4,7 +4,17 @@ import { LoginForm } from './auth/LoginForm.tsx'
 import { SettingsView } from './SettingsView.tsx'
 import { TagsView } from './TagsView.tsx'
 import { db } from './db.ts'
-import { formatLocalDate, formatLocalDateTime, localDateKey } from './lib/dates.ts'
+import {
+  addDaysKey,
+  formatLocalDate,
+  formatLocalDateTime,
+  formatOptionalLocalDateTime,
+  formatWeekRange,
+  localDateKey,
+  optionalLocalTime,
+  weekEndKey,
+  weekStartKey,
+} from './lib/dates.ts'
 import { errorMessage } from './lib/errors.ts'
 import { pb } from './lib/pocketbase.ts'
 import { isDoneExpired } from './lib/visibility.ts'
@@ -28,13 +38,14 @@ import {
 } from './tasks/relations.ts'
 import { tagTone } from './ui.ts'
 
-type View = 'inbox' | 'today' | 'cadence' | 'timeline' | 'all' | 'tags' | 'deleted' | 'search' | 'settings'
+type View = 'inbox' | 'today' | 'week' | 'cadence' | 'timeline' | 'all' | 'tags' | 'deleted' | 'search' | 'settings'
 type SortField = 'title' | 'created' | 'updated'
 type SortDirection = 'asc' | 'desc'
 type TimelineMode = 'list' | 'calendar'
 type IconName =
   | 'inbox'
   | 'today'
+  | 'week'
   | 'cadence'
   | 'terms'
   | 'all'
@@ -72,6 +83,12 @@ const iconPaths: Record<IconName, ReactNode> = {
       <rect x="4" y="5" width="16" height="15" rx="2" />
       <path d="M8 3v4M16 3v4M4 10h16" />
       <path d="M9 15l2 2 4-4" />
+    </>
+  ),
+  week: (
+    <>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M8 3v4M16 3v4M4 10h16M8 10v10M12 10v10M16 10v10" />
     </>
   ),
   cadence: (
@@ -167,6 +184,7 @@ const Icon = ({ name, className = 'size-4' }: { name: IconName; className?: stri
 const viewLabels: Record<View, string> = {
   inbox: 'Inbox',
   today: 'Today',
+  week: 'Plan tygodnia',
   cadence: 'Kadencje',
   timeline: 'Timeline',
   all: 'Wszystkie zadania',
@@ -184,6 +202,7 @@ const headingFor = (tagName: string, view: View) => {
 const viewIcons: Record<View, IconName> = {
   inbox: 'inbox',
   today: 'today',
+  week: 'week',
   cadence: 'cadence',
   timeline: 'terms',
   all: 'all',
@@ -372,6 +391,7 @@ const App = () => {
   const [captureOpen, setCaptureOpen] = useState(false)
   const [highlightId, setHighlightId] = useState('')
   const [view, setView] = useState<View>('inbox')
+  const [weekCursor, setWeekCursor] = useState(() => weekStartKey(localDateKey(new Date())))
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [showEvents, setShowEvents] = useState(false)
@@ -571,6 +591,15 @@ const App = () => {
     }
   }, [workspaceId])
 
+  const handleAssignWeek = async (id: string, week: string) => {
+    setError('')
+    try {
+      await updateTask(id, { planned_week: week })
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+    }
+  }
+
   const notify = (message: string, options: { tone?: 'success' | 'error'; actionLabel?: string; onAction?: () => void } = {}) => {
     toastCounter.current += 1
     setToast({
@@ -598,8 +627,11 @@ const App = () => {
       let data: {
         next_task_id?: string
         title?: string
+        kind?: string
         available_from?: string
         due_at?: string
+        starts_at?: string
+        ends_at?: string
         reminder_at?: string
         reminder_repeat_minutes?: number
       }
@@ -612,10 +644,19 @@ const App = () => {
       const reminder = data.reminder_at
         ? `Przypomnienie: ${formatLocalDateTime(data.reminder_at)}${repeat > 0 ? ` (co ${repeat} min)` : ''}`
         : 'Przypomnienie: brak'
+      const scheduleParts =
+        data.kind === 'event'
+          ? [
+              `Początek: ${data.starts_at ? formatOptionalLocalDateTime(data.starts_at) : 'brak'}`,
+              `Koniec: ${data.ends_at ? formatOptionalLocalDateTime(data.ends_at) : 'brak'}`,
+            ]
+          : [
+              `Od: ${data.available_from ? formatLocalDate(data.available_from) : 'brak'}`,
+              `Deadline: ${data.due_at ? formatLocalDate(data.due_at) : 'brak'}`,
+            ]
       const message = [
         `Następne zadanie: ${data.title ?? ''}`.trim(),
-        `Od: ${data.available_from ? formatLocalDate(data.available_from) : 'brak'}`,
-        `Deadline: ${data.due_at ? formatLocalDate(data.due_at) : 'brak'}`,
+        ...scheduleParts,
         reminder,
       ].join(', ')
       const nextId = data.next_task_id ?? ''
@@ -648,6 +689,7 @@ const App = () => {
     setShowDone(false)
     setShowEvents(false)
     setTimelineMode('list')
+    setWeekCursor(weekStartKey(localDateKey(new Date())))
     setMenuOpen(false)
     setTagsOpen(false)
     setTagSheetQuery('')
@@ -788,6 +830,18 @@ const App = () => {
   const query = normalize(search.trim())
   const expiredDone = (task: LocalTask) => isDoneExpired(task, clock)
   const kindVisible = (task: LocalTask) => showEvents || (task.kind ?? 'task') !== 'event'
+  const futureAvailable = (task: LocalTask) =>
+    (task.kind ?? 'task') !== 'event' && Boolean(task.available_from) && localDateKey(task.available_from) > today
+  const currentWeekKey = weekStartKey(today)
+  const weekTasks = tasks.filter(
+    (task) =>
+      !task.deleted_at &&
+      kindVisible(task) &&
+      !expiredDone(task) &&
+      (task.kind ?? 'task') !== 'event' &&
+      task.planned_week === weekCursor &&
+      !futureAvailable(task),
+  )
   const tagCounts = new Map<string, number>()
   for (const task of tasks) {
     if (task.deleted_at) continue
@@ -799,8 +853,8 @@ const App = () => {
     }
   }
 
-  const inboxCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && task.inbox).length
-  const todayCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && task.in_today).length
+  const inboxCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && !futureAvailable(task) && task.inbox).length
+  const todayCount = tasks.filter((task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && !futureAvailable(task) && task.in_today).length
   const cadenceCount = tasks.filter(
     (task) =>
       !task.deleted_at &&
@@ -808,8 +862,10 @@ const App = () => {
       !expiredDone(task) &&
       (task.recurrence_kind ?? 'none') !== 'none',
   ).length
+  const timelineAnchor = (task: LocalTask) =>
+    (task.kind ?? 'task') === 'event' ? task.starts_at || task.due_at : task.due_at
   const timelineCount = tasks.filter(
-    (task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && Boolean(task.due_at),
+    (task) => !task.deleted_at && kindVisible(task) && !expiredDone(task) && !futureAvailable(task) && Boolean(timelineAnchor(task)),
   ).length
   const allCount = tasks.filter(
     (task) => !task.deleted_at && kindVisible(task) && (showDone || !expiredDone(task)),
@@ -841,10 +897,12 @@ const App = () => {
     } else if (expiredDone(task)) {
       return false
     }
+    if (futureAvailable(task) && (view === 'inbox' || view === 'today' || view === 'timeline' || view === 'week')) return false
     if (view === 'inbox') return task.inbox
     if (view === 'today') return task.in_today
+    if (view === 'week') return (task.kind ?? 'task') !== 'event' && task.planned_week === weekCursor
     if (view === 'cadence') return (task.recurrence_kind ?? 'none') !== 'none'
-    if (view === 'timeline') return Boolean(task.due_at)
+    if (view === 'timeline') return Boolean(timelineAnchor(task))
     if (view === 'settings' || view === 'tags') return false
     return true
   })
@@ -858,6 +916,23 @@ const App = () => {
     return sortDirection === 'asc' ? tied : -tied
   }
   const orderedTasks = [...visibleTasks].sort(compareTasks)
+  const backlogTasks = tasks
+    .filter(
+      (task) =>
+        !task.deleted_at &&
+        kindVisible(task) &&
+        (task.kind ?? 'task') !== 'event' &&
+        task.status !== 'done' &&
+        !task.planned_week &&
+        !futureAvailable(task),
+    )
+    .sort((left, right) => {
+      const due = (left.due_at || '9999').localeCompare(right.due_at || '9999')
+      if (due !== 0) return due
+      const priority = Number(right.priority === 'high') - Number(left.priority === 'high')
+      if (priority !== 0) return priority
+      return left.title.localeCompare(right.title, 'pl', { sensitivity: 'base' })
+    })
   const tomorrowDate = new Date(`${today}T00:00:00`)
   tomorrowDate.setDate(tomorrowDate.getDate() + 1)
   const tomorrow = localDateKey(tomorrowDate)
@@ -869,10 +944,10 @@ const App = () => {
   else if (view === 'cadence') emptyListMessage = 'Brak zadań z kadencją.'
   if (showTimeline) {
     const sorted = [...visibleTasks].sort(
-      (left, right) => left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pl'),
+      (left, right) => timelineAnchor(left).localeCompare(timelineAnchor(right)) || left.title.localeCompare(right.title, 'pl'),
     )
     for (const task of sorted) {
-      const dayKey = localDateKey(task.due_at)
+      const dayKey = localDateKey(timelineAnchor(task))
       const groupKey = dayKey < today ? 'overdue' : dayKey
       let group = timelineGroups.find((item) => item.key === groupKey)
       if (!group) {
@@ -897,6 +972,7 @@ const App = () => {
   const allTabs: SidebarTab[] = [
     { id: 'inbox', label: viewLabels.inbox, count: inboxCount },
     { id: 'today', label: viewLabels.today, count: todayCount },
+    { id: 'week', label: viewLabels.week, count: weekTasks.length },
     { id: 'cadence', label: viewLabels.cadence, count: cadenceCount },
     { id: 'timeline', label: viewLabels.timeline, count: timelineCount },
     { id: 'all', label: viewLabels.all, count: allCount },
@@ -943,7 +1019,7 @@ const App = () => {
     navUnlockTimer.current = window.setTimeout(() => setNavLocked(false), 400)
   }
 
-  const renderTaskCard = (task: LocalTask) => {
+  const renderTaskCard = (task: LocalTask, action?: ReactNode) => {
     const dueDate = task.due_at ? localDateKey(task.due_at) : ''
     const availableDate = task.available_from ? localDateKey(task.available_from) : ''
     const dueState = dueStateFor(dueDate, task.status, today)
@@ -951,7 +1027,11 @@ const App = () => {
     const done = task.status === 'done'
     const isEvent = (task.kind ?? 'task') === 'event'
     const high = task.priority === 'high'
-    const unavailable = Boolean(task.available_from) && localDateKey(task.available_from) > today
+    const unavailable = futureAvailable(task)
+    const startsDate = isEvent && task.starts_at ? localDateKey(task.starts_at) : ''
+    const startsTime = isEvent && task.starts_at ? optionalLocalTime(task.starts_at) : ''
+    const endsDate = isEvent && task.ends_at ? localDateKey(task.ends_at) : ''
+    const endsTime = isEvent && task.ends_at ? optionalLocalTime(task.ends_at) : ''
     const taskTags = (task.tags ?? [])
       .map((tagId) => tagById.get(tagId))
       .filter((tag): tag is LocalTag => Boolean(tag && !tag.deleted_at))
@@ -968,6 +1048,64 @@ const App = () => {
     let titleTone = 'text-ink'
     if (done) titleTone = 'text-muted line-through decoration-muted/70'
     else if (unavailable) titleTone = 'text-muted'
+    let rowDates: ReactNode = null
+    if (isEvent) {
+      if (startsDate || endsDate) {
+        rowDates = (
+          <span
+            data-testid="task-row-dates"
+            className={`flex shrink-0 flex-col items-end gap-1 ${done ? 'opacity-60' : ''}`}
+          >
+            {startsDate ? (
+              <span
+                data-starts={startsDate}
+                title={`Początek: ${formatOptionalLocalDateTime(task.starts_at)}`}
+                className={`${dateBadge} border-line bg-paper text-muted`}
+              >
+                Początek {shortDateLabel(startsDate, today)}
+                {startsTime ? ` ${startsTime}` : ''}
+              </span>
+            ) : null}
+            {endsDate ? (
+              <span
+                data-ends={endsDate}
+                title={`Koniec: ${formatOptionalLocalDateTime(task.ends_at)}`}
+                className={`${dateBadge} border-line bg-paper text-muted`}
+              >
+                Koniec {shortDateLabel(endsDate, today)}
+                {endsTime ? ` ${endsTime}` : ''}
+              </span>
+            ) : null}
+          </span>
+        )
+      }
+    } else if (availableDate || dueDate) {
+      rowDates = (
+        <span
+          data-testid="task-row-dates"
+          className={`flex shrink-0 flex-col items-end gap-1 ${done ? 'opacity-60' : ''}`}
+        >
+          {availableDate ? (
+            <span
+              data-available-from={availableDate}
+              title={`Od: ${availableDate}`}
+              className={`${dateBadge} border-line bg-paper text-muted`}
+            >
+              Od {shortDateLabel(availableDate, today)}
+            </span>
+          ) : null}
+          {dueDate ? (
+            <span
+              data-due={dueDate}
+              title={`Deadline: ${dueDate}`}
+              className={`${dateBadge} ${dueBadgeClasses[dueState]}`}
+            >
+              Deadline {shortDueLabel(dueDate, today)}
+            </span>
+          ) : null}
+        </span>
+      )
+    }
     return (
       <li
         key={task.id}
@@ -1008,6 +1146,11 @@ const App = () => {
                 >
                   <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
                   Today
+                  {task.today_time ? (
+                    <span data-today-time className="normal-case tracking-normal tabular-nums">
+                      {task.today_time}
+                    </span>
+                  ) : null}
                 </span>
               ) : null}
             </span>
@@ -1029,32 +1172,9 @@ const App = () => {
               </span>
             ) : null}
           </span>
-          {availableDate || dueDate ? (
-            <span
-              data-testid="task-row-dates"
-              className={`flex shrink-0 flex-col items-end gap-1 ${done ? 'opacity-60' : ''}`}
-            >
-              {availableDate ? (
-                <span
-                  data-available-from={availableDate}
-                  title={`Od: ${availableDate}`}
-                  className={`${dateBadge} border-line bg-paper text-muted`}
-                >
-                  Od {shortDateLabel(availableDate, today)}
-                </span>
-              ) : null}
-              {dueDate ? (
-                <span
-                  data-due={dueDate}
-                  title={`Deadline: ${dueDate}`}
-                  className={`${dateBadge} ${dueBadgeClasses[dueState]}`}
-                >
-                  Deadline {shortDueLabel(dueDate, today)}
-                </span>
-              ) : null}
-            </span>
-          ) : null}
+          {rowDates}
         </button>
+        {action}
       </li>
     )
   }
@@ -1421,7 +1541,7 @@ const App = () => {
                 </div>
               ) : null}
 
-              {!(showTimeline && timelineMode === 'calendar') ? (
+              {!(showTimeline && timelineMode === 'calendar') && view !== 'week' ? (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="sort-controls">
                   <label className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink">
                     <span>Sortuj</span>
@@ -1466,7 +1586,7 @@ const App = () => {
                         <span className="text-[11px] tabular-nums text-muted">{group.tasks.length}</span>
                       </div>
                       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-                        {group.tasks.map(renderTaskCard)}
+                        {group.tasks.map((task) => renderTaskCard(task))}
                       </ul>
                     </section>
                   ))}
@@ -1479,9 +1599,110 @@ const App = () => {
                 </p>
               ) : null}
 
-              {!showTimeline ? (
+              {view === 'week' ? (
+                <section className="mt-3" data-testid="week-planner">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 data-testid="week-label" className="text-base font-semibold tracking-tight text-ink">
+                        {formatWeekRange(weekCursor)}
+                      </h2>
+                      {weekCursor === currentWeekKey ? <p className="text-xs text-muted">Ten tydzień</p> : null}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Poprzedni tydzień"
+                        onClick={() => setWeekCursor((current) => addDaysKey(current, -7))}
+                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-xl border border-line bg-panel px-2.5 text-xs font-medium text-ink transition hover:border-accent/40"
+                      >
+                        ‹
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWeekCursor(currentWeekKey)}
+                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-xl border border-line bg-panel px-2.5 text-xs font-medium text-ink transition hover:border-accent/40"
+                      >
+                        Ten tydzień
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Następny tydzień"
+                        onClick={() => setWeekCursor((current) => addDaysKey(current, 7))}
+                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-xl border border-line bg-panel px-2.5 text-xs font-medium text-ink transition hover:border-accent/40"
+                      >
+                        ›
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid gap-4 md:grid-cols-2">
+                    <section data-testid="week-backlog">
+                      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Backlog</h3>
+                        <span className="text-[11px] tabular-nums text-muted">{backlogTasks.length}</span>
+                      </div>
+                      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+                        {backlogTasks.map((task) => {
+                          const availableDate = task.available_from ? localDateKey(task.available_from) : ''
+                          const canAssign = !availableDate || weekEndKey(weekCursor) >= availableDate
+                          return renderTaskCard(
+                            task,
+                            <button
+                              type="button"
+                              data-testid="plan-backlog-action"
+                              aria-label={`Zaplanuj na wybrany tydzień: ${task.title}`}
+                              disabled={!canAssign}
+                              title={canAssign ? 'Zaplanuj na ten tydzień' : 'Tydzień kończy się przed datą Od'}
+                              onClick={() => {
+                                void handleAssignWeek(task.id, weekCursor)
+                              }}
+                              className="shrink-0 self-stretch border-l border-line px-3 text-xs font-medium text-accent transition hover:bg-accent-soft disabled:cursor-not-allowed disabled:text-muted/50 disabled:hover:bg-transparent"
+                            >
+                              Zaplanuj
+                            </button>,
+                          )
+                        })}
+                        {backlogTasks.length === 0 ? (
+                          <li className="px-4 py-8 text-center text-sm text-muted">Brak zadań w backlogu.</li>
+                        ) : null}
+                      </ul>
+                    </section>
+                    <section data-testid="week-planned">
+                      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
+                          Zaplanowane w tygodniu
+                        </h3>
+                        <span className="text-[11px] tabular-nums text-muted">{orderedTasks.length}</span>
+                      </div>
+                      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
+                        {orderedTasks.map((task) =>
+                          renderTaskCard(
+                            task,
+                            <button
+                              type="button"
+                              data-testid="plan-week-remove"
+                              aria-label={`Usuń z tygodnia: ${task.title}`}
+                              title="Usuń z tygodnia"
+                              onClick={() => {
+                                void handleAssignWeek(task.id, '')
+                              }}
+                              className="shrink-0 self-stretch border-l border-line px-3 text-xs font-medium text-muted transition hover:bg-paper hover:text-ink"
+                            >
+                              Usuń
+                            </button>,
+                          ),
+                        )}
+                        {orderedTasks.length === 0 ? (
+                          <li className="px-4 py-8 text-center text-sm text-muted">Brak zadań w tym tygodniu.</li>
+                        ) : null}
+                      </ul>
+                    </section>
+                  </div>
+                </section>
+              ) : null}
+
+              {!showTimeline && view !== 'week' ? (
                 <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel md:mt-4">
-                  {orderedTasks.map(renderTaskCard)}
+                  {orderedTasks.map((task) => renderTaskCard(task))}
                   {orderedTasks.length === 0 ? (
                     <li className="px-4 py-8 text-center text-sm text-muted md:py-10">{emptyListMessage}</li>
                   ) : null}

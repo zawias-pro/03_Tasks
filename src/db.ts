@@ -137,6 +137,45 @@ class TasksDatabase extends Dexie {
             if (typeof tag.deleted_at !== 'string') tag.deleted_at = ''
           })
       })
+    this.version(8)
+      .stores({
+        tasks: 'id, workspace, inbox, status, deleted_at, updated',
+        tags: 'id, workspace, name',
+        relations: 'id, workspace, from_task, to_task',
+        comments: 'id, workspace, task, created',
+        events: 'id, workspace, entity, entity_id, created',
+        outbox: '++seq, collection, entityId, operation',
+      })
+      .upgrade(async (transaction) => {
+        const normalizeTask = (task: Record<string, unknown>) => {
+          if (typeof task.planned_week !== 'string') task.planned_week = ''
+          if (typeof task.today_time !== 'string') task.today_time = ''
+          if (typeof task.starts_at !== 'string') task.starts_at = ''
+          if (typeof task.ends_at !== 'string') task.ends_at = ''
+          if (task.kind === 'event') {
+            if (!task.starts_at && typeof task.due_at === 'string') task.starts_at = task.due_at
+            task.due_at = ''
+            task.available_from = ''
+            task.in_today = false
+            task.today_time = ''
+            task.planned_week = ''
+          } else {
+            task.starts_at = ''
+            task.ends_at = ''
+          }
+        }
+        await transaction
+          .table<Record<string, unknown>>('tasks')
+          .toCollection()
+          .modify((task) => normalizeTask(task))
+        await transaction
+          .table<OutboxItem>('outbox')
+          .toCollection()
+          .modify((item) => {
+            if (item.collection !== 'tasks' || !item.payload || typeof item.payload !== 'object') return
+            normalizeTask(item.payload as Record<string, unknown>)
+          })
+      })
   }
 }
 

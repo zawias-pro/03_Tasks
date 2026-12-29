@@ -1,9 +1,26 @@
 import { db } from '../db.ts'
+import { isMondayKey, localDateKey, weekEndKey } from '../lib/dates.ts'
 import { createId } from '../lib/id.ts'
 import type { LocalTask } from '../model.ts'
 import { enqueue } from '../outbox.ts'
 
 const nowIso = () => new Date().toISOString()
+
+const validatePlanning = (task: LocalTask) => {
+  if (task.kind === 'event') return
+  if (task.planned_week && !isMondayKey(task.planned_week)) {
+    throw new Error('Tydzień planu musi być datą poniedziałku w formacie RRRR-MM-DD.')
+  }
+  if (task.planned_week && task.available_from) {
+    const availableDate = localDateKey(task.available_from)
+    if (availableDate && weekEndKey(task.planned_week) < availableDate) {
+      throw new Error('Nie można zaplanować tygodnia kończącego się przed datą Od.')
+    }
+  }
+  if (task.today_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(task.today_time)) {
+    throw new Error('Godzina Today musi mieć format HH:MM.')
+  }
+}
 
 const newTask = (workspace: string, title: string): LocalTask => {
   const now = nowIso()
@@ -21,6 +38,10 @@ const newTask = (workspace: string, title: string): LocalTask => {
     tags: [],
     available_from: '',
     due_at: '',
+    planned_week: '',
+    today_time: '',
+    starts_at: '',
+    ends_at: '',
     reminder_at: '',
     reminder_repeat_minutes: 0,
     reminder_last_sent_at: '',
@@ -39,6 +60,7 @@ const newTask = (workspace: string, title: string): LocalTask => {
 
 const createTask = async (workspace: string, title: string, overrides: Partial<LocalTask> = {}) => {
   const task = { ...newTask(workspace, title), ...overrides }
+  validatePlanning(task)
   await db.transaction('rw', db.tasks, db.outbox, async () => {
     await db.tasks.add(task)
     await enqueue('tasks', 'create', task.id, task)
@@ -66,6 +88,7 @@ const updateTask = async (id: string, changes: Partial<LocalTask>) => {
       else if (!(Number(changes.reminder_repeat_minutes) > 0)) nextChanges.reminder_repeat_minutes = 30
     }
     updated = { ...current, ...nextChanges, updated: stamp }
+    validatePlanning(updated)
     await db.tasks.put(updated)
     await enqueue('tasks', 'update', updated.id, updated)
   })

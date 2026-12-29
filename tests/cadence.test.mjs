@@ -32,8 +32,11 @@ test('after completion shifts start, deadline and reminder from the source sched
     '2026-01-10',
   )
   assert.deepEqual(preview, {
+    kind: 'task',
     availableFrom: '2026-01-17',
     dueAt: '2026-01-21',
+    startsAt: '',
+    endsAt: '',
     reminderAt: '2026-01-20T09:00',
     reminderRepeatMinutes: 30,
   })
@@ -45,8 +48,11 @@ test('after completion without schedule fields creates only a start date', () =>
     '2026-01-10',
   )
   assert.deepEqual(preview, {
+    kind: 'task',
     availableFrom: '2026-01-13',
     dueAt: '',
+    startsAt: '',
+    endsAt: '',
     reminderAt: '',
     reminderRepeatMinutes: 0,
   })
@@ -108,4 +114,46 @@ test('reminder defaults to a 30 minute repeat and preview formats all schedule f
     formatCadenceSchedule(preview),
     'Od: 2026-01-11\nDeadline: brak\nPrzypomnienie: 2026-01-11 08:15 (co 30 min)',
   )
+})
+
+test('event cadence shifts start and end preserving optional local times', () => {
+  const preview = nextCadenceSchedule(
+    {
+      ...base,
+      kind: 'event',
+      recurrenceKind: 'after_completion',
+      recurrenceInterval: 7,
+      startsAt: '2026-01-10T18:00',
+      endsAt: '2026-01-12T20:30',
+    },
+    '2026-01-10',
+  )
+  assert.deepEqual(preview, {
+    kind: 'event',
+    availableFrom: '',
+    dueAt: '',
+    startsAt: '2026-01-17T18:00',
+    endsAt: '2026-01-19T20:30',
+    reminderAt: '',
+    reminderRepeatMinutes: 0,
+  })
+  assert.equal(
+    formatCadenceSchedule(preview),
+    'Początek: 2026-01-17 18:00\nKoniec: 2026-01-19 20:30\nPrzypomnienie: brak',
+  )
+})
+
+test('all-day event cadence stays date-only', () => {
+  const preview = nextCadenceSchedule(
+    {
+      ...base,
+      kind: 'event',
+      recurrenceKind: 'after_completion',
+      recurrenceInterval: 1,
+      startsAt: '2026-01-10',
+    },
+    '2026-01-10',
+  )
+  assert.equal(preview?.startsAt, '2026-01-11')
+  assert.equal(preview?.endsAt, '')
 })

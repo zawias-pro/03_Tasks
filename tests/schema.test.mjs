@@ -307,13 +307,128 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
       '/api/collections/tasks/records',
       {
         method: 'POST',
-        body: JSON.stringify({ workspace: workspace.id, title: 'Zawody w skokach', kind: 'event', due_at: '2027-02-14 09:00:00.000Z' }),
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Zawody w skokach',
+          kind: 'event',
+          starts_at: warsawLocalToIso('2027-02-14', '18:00'),
+          ends_at: warsawLocalToIso('2027-02-14', '20:00'),
+        }),
       },
       token,
     )
     assert.equal(eventRes.status, 200, JSON.stringify(eventRes.body))
     assert.equal(eventRes.body.kind, 'event')
-    assert.match(String(eventRes.body.due_at), /^2027-02-14/)
+    assert.equal(eventRes.body.due_at, '')
+    assert.equal(eventRes.body.available_from, '')
+    assert.equal(eventRes.body.in_today, false)
+    assert.equal(warsawDateTimeKey(eventRes.body.starts_at), '2027-02-14 18:00')
+    assert.equal(warsawDateTimeKey(eventRes.body.ends_at), '2027-02-14 20:00')
+
+    const legacyEvent = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Stare wydarzenie', kind: 'event', due_at: '2027-02-14 09:00:00.000Z' }),
+      },
+      token,
+    )
+    assert.equal(legacyEvent.status, 200, JSON.stringify(legacyEvent.body))
+    assert.equal(legacyEvent.body.due_at, '')
+    assert.match(String(legacyEvent.body.starts_at), /^2027-02-14/)
+
+    const badEventEnd = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Zły koniec wydarzenia',
+          kind: 'event',
+          starts_at: warsawLocalToIso('2027-02-14', '18:00'),
+          ends_at: warsawLocalToIso('2027-02-14', '17:00'),
+        }),
+      },
+      token,
+    )
+    assert.equal(badEventEnd.status, 400, JSON.stringify(badEventEnd.body))
+    const eventEndOnly = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Koniec bez początku',
+          kind: 'event',
+          ends_at: warsawLocalToIso('2027-02-14', '18:00'),
+        }),
+      },
+      token,
+    )
+    assert.equal(eventEndOnly.status, 400, JSON.stringify(eventEndOnly.body))
+
+    const validWeekTask = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Zaplanowany tydzień',
+          planned_week: '2026-12-28',
+          available_from: warsawLocalToIso('2026-12-28', '00:00'),
+          in_today: true,
+          today_time: '18:30',
+          starts_at: warsawLocalToIso('2027-01-02', '10:00'),
+        }),
+      },
+      token,
+    )
+    assert.equal(validWeekTask.status, 200, JSON.stringify(validWeekTask.body))
+    assert.equal(validWeekTask.body.planned_week, '2026-12-28')
+    assert.equal(validWeekTask.body.today_time, '18:30')
+    assert.equal(validWeekTask.body.starts_at, '')
+    const invalidWeekDay = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Nie poniedziałek', planned_week: '2026-12-29' }),
+      },
+      token,
+    )
+    assert.equal(invalidWeekDay.status, 400, JSON.stringify(invalidWeekDay.body))
+    const invalidWeekOd = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Tydzień przed Od',
+          planned_week: '2026-12-28',
+          available_from: warsawLocalToIso('2027-01-06', '00:00'),
+        }),
+      },
+      token,
+    )
+    assert.equal(invalidWeekOd.status, 400, JSON.stringify(invalidWeekOd.body))
+    const invalidTime = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Zła godzina', in_today: true, today_time: '25:00' }),
+      },
+      token,
+    )
+    assert.equal(invalidTime.status, 400, JSON.stringify(invalidTime.body))
+    const clearedTodayTime = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Godzina poza Today', in_today: false, today_time: '18:00' }),
+      },
+      token,
+    )
+    assert.equal(clearedTodayTime.status, 200, JSON.stringify(clearedTodayTime.body))
+    assert.equal(clearedTodayTime.body.today_time, '')
 
     const otherWorkspace = await api(
       '/api/collections/workspaces/records',
@@ -521,10 +636,16 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
 
     const eventCadence = await createCadence('Mecz wyjazdowy', {
       kind: 'event',
+      starts_at: warsawLocalToIso(todayKey, '18:00'),
+      ends_at: warsawLocalToIso(todayKey, '20:00'),
       recurrence_kind: 'after_completion',
       recurrence_interval: 7,
     })
     assert.equal(eventCadence.kind, 'event')
+    assert.equal(eventCadence.due_at, '')
+    assert.equal(eventCadence.available_from, '')
+    assert.equal(warsawDateTimeKey(eventCadence.starts_at), `${addDaysKey(todayKey, 7)} 18:00`)
+    assert.equal(warsawDateTimeKey(eventCadence.ends_at), `${addDaysKey(todayKey, 7)} 20:00`)
 
     const monthly = await createCadence('Zsynchronizuj MyFund', {
       recurrence_kind: 'day_of_month',

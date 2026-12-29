@@ -1,6 +1,83 @@
 /// <reference path="../pb_data/types.d.ts" />
 
 onRecordCreateRequest((e) => {
+const taskParseDate = (value) => {
+  if (!value || typeof value !== "string") return null;
+  const date = new Date(value.indexOf("T") >= 0 ? value : value.replace(" ", "T"));
+  return isNaN(date.getTime()) ? null : date;
+};
+const taskLastSundayUtc = (year, monthIndex) => {
+  const last = new Date(Date.UTC(year, monthIndex + 1, 0));
+  return Date.UTC(year, monthIndex, last.getUTCDate() - last.getUTCDay(), 1, 0, 0);
+};
+const taskWarsawOffset = (instant) => {
+  const year = new Date(instant).getUTCFullYear();
+  const start = taskLastSundayUtc(year, 2);
+  const end = taskLastSundayUtc(year, 9);
+  return instant >= start && instant < end ? 7200000 : 3600000;
+};
+const taskWarsawDateKey = (value) => {
+  if (!value || typeof value !== "string") return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = taskParseDate(value);
+  if (!date) return "";
+  const shifted = new Date(date.getTime() + taskWarsawOffset(date.getTime()));
+  const pad = (part) => (part < 10 ? "0" + part : String(part));
+  return shifted.getUTCFullYear() + "-" + pad(shifted.getUTCMonth() + 1) + "-" + pad(shifted.getUTCDate());
+};
+const taskAddDaysKey = (key, days) => {
+  const parts = key.split("-").map(Number);
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days)).toISOString().slice(0, 10);
+};
+const taskIsMonday = (key) => {
+  const parts = key.split("-").map(Number);
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay() === 1;
+};
+const taskNormalizeTemporal = (record) => {
+  const kind = record.getString("kind") || "task";
+  if (!record.getString("kind")) record.set("kind", kind);
+  if (kind === "event") {
+    if (!record.getString("starts_at") && record.getString("due_at")) {
+      record.set("starts_at", record.getString("due_at"));
+    }
+    record.set("due_at", "");
+    record.set("available_from", "");
+    record.set("in_today", false);
+    record.set("today_time", "");
+    record.set("planned_week", "");
+    const startsRaw = record.getString("starts_at");
+    const endsRaw = record.getString("ends_at");
+    const startsAt = taskParseDate(startsRaw);
+    const endsAt = taskParseDate(endsRaw);
+    if (endsRaw && !startsAt) throw new BadRequestError("Koniec wydarzenia wymaga początku.");
+    if (startsAt && endsAt && endsAt.getTime() < startsAt.getTime()) {
+      throw new BadRequestError("Koniec wydarzenia nie może być przed początkiem.");
+    }
+    return;
+  }
+  record.set("starts_at", "");
+  record.set("ends_at", "");
+  const plannedWeek = (record.getString("planned_week") || "").trim();
+  if (plannedWeek) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(plannedWeek) || !taskIsMonday(plannedWeek)) {
+      throw new BadRequestError("Tydzień planu musi być datą poniedziałku YYYY-MM-DD.");
+    }
+    const availableDate = taskWarsawDateKey(record.getString("available_from"));
+    if (availableDate && taskAddDaysKey(plannedWeek, 6) < availableDate) {
+      throw new BadRequestError("Nie można zaplanować tygodnia kończącego się przed datą Od.");
+    }
+    record.set("planned_week", plannedWeek);
+  } else {
+    record.set("planned_week", "");
+  }
+  const todayTime = (record.getString("today_time") || "").trim();
+  if (todayTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(todayTime)) {
+    throw new BadRequestError("Godzina Today musi mieć format HH:MM.");
+  }
+  if (!record.getBool("in_today")) record.set("today_time", "");
+  else record.set("today_time", todayTime);
+};
+
   const record = e.record;
   const collectionName = record.collection().name;
   const body = e.requestInfo().body || {};
@@ -18,6 +95,7 @@ onRecordCreateRequest((e) => {
     if (!("in_today" in body)) record.set("in_today", false);
     if (!body.priority) record.set("priority", "normal");
     if (!body.kind) record.set("kind", "task");
+    taskNormalizeTemporal(record);
     if (!body.recurrence_kind) record.set("recurrence_kind", "none");
     if (!record.getString("reminder_at")) record.set("reminder_repeat_minutes", 0);
     else if (record.getInt("reminder_repeat_minutes") <= 0) record.set("reminder_repeat_minutes", 30);
@@ -126,6 +204,10 @@ onRecordCreateRequest((e) => {
         tags: r.get("tags") || [],
         available_from: r.getString("available_from"),
         due_at: r.getString("due_at"),
+        planned_week: r.getString("planned_week"),
+        today_time: r.getString("today_time"),
+        starts_at: r.getString("starts_at"),
+        ends_at: r.getString("ends_at"),
         reminder_at: r.getString("reminder_at"),
         reminder_repeat_minutes: r.getInt("reminder_repeat_minutes"),
         reminder_last_sent_at: r.getString("reminder_last_sent_at"),
@@ -215,6 +297,83 @@ onRecordCreateRequest((e) => {
 }, "tasks", "tags", "task_relations", "comments");
 
 onRecordUpdateRequest((e) => {
+const taskParseDate = (value) => {
+  if (!value || typeof value !== "string") return null;
+  const date = new Date(value.indexOf("T") >= 0 ? value : value.replace(" ", "T"));
+  return isNaN(date.getTime()) ? null : date;
+};
+const taskLastSundayUtc = (year, monthIndex) => {
+  const last = new Date(Date.UTC(year, monthIndex + 1, 0));
+  return Date.UTC(year, monthIndex, last.getUTCDate() - last.getUTCDay(), 1, 0, 0);
+};
+const taskWarsawOffset = (instant) => {
+  const year = new Date(instant).getUTCFullYear();
+  const start = taskLastSundayUtc(year, 2);
+  const end = taskLastSundayUtc(year, 9);
+  return instant >= start && instant < end ? 7200000 : 3600000;
+};
+const taskWarsawDateKey = (value) => {
+  if (!value || typeof value !== "string") return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = taskParseDate(value);
+  if (!date) return "";
+  const shifted = new Date(date.getTime() + taskWarsawOffset(date.getTime()));
+  const pad = (part) => (part < 10 ? "0" + part : String(part));
+  return shifted.getUTCFullYear() + "-" + pad(shifted.getUTCMonth() + 1) + "-" + pad(shifted.getUTCDate());
+};
+const taskAddDaysKey = (key, days) => {
+  const parts = key.split("-").map(Number);
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + days)).toISOString().slice(0, 10);
+};
+const taskIsMonday = (key) => {
+  const parts = key.split("-").map(Number);
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay() === 1;
+};
+const taskNormalizeTemporal = (record) => {
+  const kind = record.getString("kind") || "task";
+  if (!record.getString("kind")) record.set("kind", kind);
+  if (kind === "event") {
+    if (!record.getString("starts_at") && record.getString("due_at")) {
+      record.set("starts_at", record.getString("due_at"));
+    }
+    record.set("due_at", "");
+    record.set("available_from", "");
+    record.set("in_today", false);
+    record.set("today_time", "");
+    record.set("planned_week", "");
+    const startsRaw = record.getString("starts_at");
+    const endsRaw = record.getString("ends_at");
+    const startsAt = taskParseDate(startsRaw);
+    const endsAt = taskParseDate(endsRaw);
+    if (endsRaw && !startsAt) throw new BadRequestError("Koniec wydarzenia wymaga początku.");
+    if (startsAt && endsAt && endsAt.getTime() < startsAt.getTime()) {
+      throw new BadRequestError("Koniec wydarzenia nie może być przed początkiem.");
+    }
+    return;
+  }
+  record.set("starts_at", "");
+  record.set("ends_at", "");
+  const plannedWeek = (record.getString("planned_week") || "").trim();
+  if (plannedWeek) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(plannedWeek) || !taskIsMonday(plannedWeek)) {
+      throw new BadRequestError("Tydzień planu musi być datą poniedziałku YYYY-MM-DD.");
+    }
+    const availableDate = taskWarsawDateKey(record.getString("available_from"));
+    if (availableDate && taskAddDaysKey(plannedWeek, 6) < availableDate) {
+      throw new BadRequestError("Nie można zaplanować tygodnia kończącego się przed datą Od.");
+    }
+    record.set("planned_week", plannedWeek);
+  } else {
+    record.set("planned_week", "");
+  }
+  const todayTime = (record.getString("today_time") || "").trim();
+  if (todayTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(todayTime)) {
+    throw new BadRequestError("Godzina Today musi mieć format HH:MM.");
+  }
+  if (!record.getBool("in_today")) record.set("today_time", "");
+  else record.set("today_time", todayTime);
+};
+
   const record = e.record;
   const original = record.original();
   const collectionName = record.collection().name;
@@ -240,6 +399,7 @@ onRecordUpdateRequest((e) => {
       record.set("reminder_snoozed_until", "");
     }
     if (!record.getString("kind")) record.set("kind", "task");
+    taskNormalizeTemporal(record);
     const wasDone = original.getString("status") === "done";
     const isDone = record.getString("status") === "done";
     if (!wasDone && isDone && !record.getString("completed_at")) {
@@ -267,6 +427,10 @@ onRecordUpdateRequest((e) => {
         tags: r.get("tags") || [],
         available_from: r.getString("available_from"),
         due_at: r.getString("due_at"),
+        planned_week: r.getString("planned_week"),
+        today_time: r.getString("today_time"),
+        starts_at: r.getString("starts_at"),
+        ends_at: r.getString("ends_at"),
         reminder_at: r.getString("reminder_at"),
         reminder_repeat_minutes: r.getInt("reminder_repeat_minutes"),
         reminder_last_sent_at: r.getString("reminder_last_sent_at"),
@@ -427,10 +591,19 @@ onRecordUpdateRequest((e) => {
   const cadenceNext = (record) => {
     const kind = record.getString("recurrence_kind");
     if (!kind || kind === "none") return null;
+    const itemKind = record.getString("kind") || "task";
+    const isEvent = itemKind === "event";
     const completedKey = cadenceKeyFromInstant(new Date());
-    const sourceStart = cadenceDateKey(record.getString("available_from"));
-    const sourceDeadline = cadenceDateKey(record.getString("due_at"));
-    const baseKey = sourceDeadline && sourceDeadline > completedKey ? sourceDeadline : completedKey;
+    const sourceStartRaw = isEvent ? record.getString("starts_at") : record.getString("available_from");
+    const sourceDeadlineRaw = isEvent ? record.getString("ends_at") : record.getString("due_at");
+    const sourceStart = cadenceDateKey(sourceStartRaw);
+    const sourceDeadline = cadenceDateKey(sourceDeadlineRaw);
+    let baseKey = completedKey;
+    if (isEvent) {
+      if (sourceStart && sourceStart > completedKey) baseKey = sourceStart;
+    } else if (sourceDeadline && sourceDeadline > completedKey) {
+      baseKey = sourceDeadline;
+    }
     let nextStart = "";
     if (kind === "after_completion") {
       const interval = record.getInt("recurrence_interval") > 0 ? record.getInt("recurrence_interval") : 1;
@@ -482,6 +655,45 @@ onRecordUpdateRequest((e) => {
       }
     }
     if (!nextStart) return null;
+    const localTimeOf = (value) => {
+      const parsed = cadenceParse(value);
+      if (!parsed) return "00:00";
+      const parts = cadenceLocalParts(parsed);
+      return cadencePad(parts.hour) + ":" + cadencePad(parts.minute);
+    };
+    if (isEvent) {
+      const startTime = localTimeOf(sourceStartRaw);
+      const endTime = localTimeOf(sourceDeadlineRaw);
+      const nextStartsAt = cadenceLocalToUtc(nextStart, startTime).toISOString();
+      let nextEndsAt = "";
+      if (sourceDeadline && sourceStart) {
+        const endKey = cadenceAddDays(nextStart, cadenceDaysBetween(sourceStart, sourceDeadline));
+        nextEndsAt = cadenceLocalToUtc(endKey, endTime).toISOString();
+      }
+      const anchor = sourceStart || completedKey;
+      let nextReminderAt = "";
+      let nextRepeat = 0;
+      const sourceReminder = cadenceParse(record.getString("reminder_at"));
+      if (sourceReminder) {
+        const reminderParts = cadenceLocalParts(sourceReminder);
+        const reminderDateKey = reminderParts.year + "-" + cadencePad(reminderParts.month) + "-" + cadencePad(reminderParts.day);
+        const reminderOffset = cadenceDaysBetween(anchor, reminderDateKey);
+        const nextReminderDate = cadenceAddDays(nextStart, reminderOffset);
+        nextReminderAt = cadenceLocalToUtc(
+          nextReminderDate,
+          cadencePad(reminderParts.hour) + ":" + cadencePad(reminderParts.minute),
+        ).toISOString();
+        nextRepeat = record.getInt("reminder_repeat_minutes") > 0 ? record.getInt("reminder_repeat_minutes") : 30;
+      }
+      return {
+        availableFrom: "",
+        dueAt: "",
+        startsAt: nextStartsAt,
+        endsAt: nextEndsAt,
+        reminderAt: nextReminderAt,
+        reminderRepeatMinutes: nextRepeat,
+      };
+    }
     const anchor = sourceStart || sourceDeadline || completedKey;
     let nextDeadlineKey = "";
     if (sourceDeadline) nextDeadlineKey = cadenceAddDays(nextStart, cadenceDaysBetween(anchor, sourceDeadline));
@@ -502,6 +714,8 @@ onRecordUpdateRequest((e) => {
     return {
       availableFrom: cadenceLocalToUtc(nextStart, "00:00").toISOString(),
       dueAt: nextDeadlineKey ? cadenceLocalToUtc(nextDeadlineKey, "00:00").toISOString() : "",
+      startsAt: "",
+      endsAt: "",
       reminderAt: nextReminderAt,
       reminderRepeatMinutes: nextRepeat,
     };
@@ -532,6 +746,10 @@ onRecordUpdateRequest((e) => {
         next.set("tags", record.get("tags") || []);
         next.set("available_from", schedule.availableFrom);
         next.set("due_at", schedule.dueAt);
+        next.set("planned_week", "");
+        next.set("today_time", "");
+        next.set("starts_at", schedule.startsAt);
+        next.set("ends_at", schedule.endsAt);
         if (schedule.reminderAt) {
           next.set("reminder_at", schedule.reminderAt);
           next.set("reminder_repeat_minutes", schedule.reminderRepeatMinutes);
@@ -567,8 +785,11 @@ onRecordUpdateRequest((e) => {
         writeCadenceEvent("cadence.created", "tasks", record.id, {
           next_task_id: next.id,
           title: next.getString("title"),
+          kind: next.getString("kind") || "task",
           available_from: next.getString("available_from"),
           due_at: next.getString("due_at"),
+          starts_at: next.getString("starts_at"),
+          ends_at: next.getString("ends_at"),
           reminder_at: next.getString("reminder_at"),
           reminder_repeat_minutes: next.getInt("reminder_repeat_minutes"),
           recurrence_kind: kind,
@@ -612,6 +833,10 @@ onRecordDeleteRequest((e) => {
         tags: r.get("tags") || [],
         available_from: r.getString("available_from"),
         due_at: r.getString("due_at"),
+        planned_week: r.getString("planned_week"),
+        today_time: r.getString("today_time"),
+        starts_at: r.getString("starts_at"),
+        ends_at: r.getString("ends_at"),
         reminder_at: r.getString("reminder_at"),
         reminder_repeat_minutes: r.getInt("reminder_repeat_minutes"),
         reminder_last_sent_at: r.getString("reminder_last_sent_at"),
