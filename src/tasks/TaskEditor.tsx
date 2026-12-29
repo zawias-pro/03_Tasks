@@ -633,9 +633,21 @@ const TaskEditor = ({
     : []
   const sortedTags = [...allTags].sort((left, right) => left.name.localeCompare(right.name, 'pl'))
   const activeSortedTags = sortedTags.filter((tag) => !tag.deleted_at)
+  const openTagCounts = new Map<string, number>()
+  for (const candidate of allTasks) {
+    if (candidate.deleted_at || candidate.status === 'done') continue
+    for (const tagId of new Set(candidate.tags ?? [])) {
+      openTagCounts.set(tagId, (openTagCounts.get(tagId) ?? 0) + 1)
+    }
+  }
+  const pickerTags = [...activeSortedTags].sort(
+    (left, right) =>
+      (openTagCounts.get(right.id) ?? 0) - (openTagCounts.get(left.id) ?? 0) ||
+      left.name.localeCompare(right.name, 'pl'),
+  )
   const selectedTagList = sortedTags.filter((tag) => draft.tags.includes(tag.id))
   const tagSearch = tagQuery.trim().toLocaleLowerCase('pl')
-  const filteredTags = activeSortedTags.filter(
+  const filteredTags = pickerTags.filter(
     (tag) => !tagSearch || tag.name.toLocaleLowerCase('pl').includes(tagSearch),
   )
   const sortedComments = [...comments].sort((left, right) => left.created.localeCompare(right.created))
@@ -1783,19 +1795,29 @@ const TaskEditor = ({
                     <button
                       key={tag.id}
                       type="button"
+                      data-testid="tag-picker-row"
                       onClick={() => togglePickerTag(tag.id)}
                       aria-pressed={selected}
-                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-ink transition hover:bg-panel"
+                      className="flex min-h-10 w-full items-center gap-2.5 px-3 py-1.5 text-left text-sm text-ink transition hover:bg-panel"
                     >
                       <span
-                        className={`grid size-6 shrink-0 place-items-center rounded-full border-2 transition ${
+                        data-testid="tag-picker-color"
+                        className={`h-6 w-1 shrink-0 rounded-full ${tagTone(tag).dot}`}
+                        aria-hidden="true"
+                      />
+                      <span
+                        className={`grid size-5 shrink-0 place-items-center rounded-full border-2 transition ${
                           selected ? 'border-accent bg-accent text-white' : 'border-muted/40 text-transparent'
                         }`}
                       >
-                        {selected ? <CheckIcon className="size-3.5" /> : null}
+                        {selected ? <CheckIcon className="size-3" /> : null}
                       </span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{tag.name}</span>
-                      <span className={`size-2.5 shrink-0 rounded-full ${tagTone(tag).dot}`} />
+                      <span data-testid="tag-picker-name" className="min-w-0 flex-1 truncate font-medium">
+                        {tag.name}
+                      </span>
+                      <span data-testid="tag-picker-count" className="shrink-0 text-xs tabular-nums text-muted">
+                        {openTagCounts.get(tag.id) ?? 0}
+                      </span>
                     </button>
                   )
                 })}

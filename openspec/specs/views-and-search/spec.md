@@ -6,11 +6,15 @@ Define the fixed task views, offline navigation, tag filtering and search behavi
 ## Requirements
 
 ### Requirement: Fixed views
-The app SHALL expose these views: Inbox (non-deleted tasks with inbox true), Today (non-deleted tasks with in_today true), Kadencje (non-deleted tasks with recurrence_kind other than none), Timeline (non-deleted tasks with due_at), Wszystkie (all non-deleted tasks), Usunięte (all soft-deleted tasks) and Szukaj (a separate search view). Active views and their counts SHALL apply the Done visibility window, while Usunięte SHALL show every soft-deleted task regardless of status or age. Each task view SHALL show its current count. The Dostępne teraz filter SHALL NOT be shown. Kadencje SHALL show future unavailable tasks, whose available_from is after the current local date, greyed out while still selectable.
+The app SHALL expose these views: Inbox (non-deleted tasks with inbox true), Today (non-deleted tasks with in_today true), Kadencje (non-deleted tasks with recurrence_kind other than none), Timeline (non-deleted tasks with due_at), Wszystkie (all non-deleted tasks), Usunięte (all soft-deleted tasks) and Szukaj (a separate search view). Active views and their counts SHALL apply the Done visibility window, while Usunięte SHALL show every soft-deleted task regardless of status or age. Each task view SHALL show its current count. The Dostępne teraz filter SHALL NOT be shown. Kadencje SHALL show future unavailable tasks, whose available_from is after the current local date, greyed out while still selectable. Any task whose available_from is after the current local date SHALL be shown greyed out in every active list and in the calendar while remaining selectable, and SHALL NOT be struck through unless its status is done.
 
 #### Scenario: Recurring tasks appear in Kadencje
 - **WHEN** a task recurs with available_from today or earlier, another recurs with available_from in the future, and a third task does not recur
 - **THEN** both recurring tasks appear in Kadencje with the future one greyed out, and the non-recurring task does not appear
+
+#### Scenario: Future available task is greyed without line-through
+- **WHEN** a task has available_from after the current local date and is shown in Wszystkie, Timeline, search or the calendar
+- **THEN** its row or calendar pill is greyed out without a strikethrough, while done tasks keep their strikethrough
 
 #### Scenario: Deleted tasks are isolated
 - **WHEN** a task has deleted_at set

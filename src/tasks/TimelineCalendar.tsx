@@ -108,6 +108,8 @@ const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
                         const done = task.status === 'done'
                         const event = (task.kind ?? 'task') === 'event'
                         const high = task.priority === 'high'
+                        const futureAvailable =
+                          Boolean(task.available_from) && localDateKey(task.available_from) > today
                         const time = dueTime(task.due_at)
                         let pillTone = 'border-l-muted/50 bg-paper/60 text-ink'
                         if (done) pillTone = 'border-l-muted/40 bg-paper/50 text-muted line-through'
@@ -120,7 +122,7 @@ const TimelineCalendar = ({ tasks, today, onOpenTask }: Props) => {
                             data-testid="calendar-task"
                             onClick={() => onOpenTask(task.id)}
                             title={`${task.title}${time ? ` ${time}` : ''}`}
-                            className={`flex w-full min-w-0 items-center gap-1 rounded-md border border-line border-l-[3px] px-1 py-0.5 text-left text-[11px] font-medium leading-tight transition hover:border-accent/40 ${pillTone}`}
+                            className={`flex w-full min-w-0 items-center gap-1 rounded-md border border-line border-l-[3px] px-1 py-0.5 text-left text-[11px] font-medium leading-tight transition hover:border-accent/40 ${pillTone} ${futureAvailable ? 'opacity-50' : ''}`}
                           >
                             <span className="min-w-0 flex-1 truncate">{task.title}</span>
                             {time ? <span className="shrink-0 text-[10px] opacity-70">{time}</span> : null}

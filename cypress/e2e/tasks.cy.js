@@ -134,7 +134,9 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-testid="tag-picker"] button[aria-pressed="true"]').should('contain', 'Praca')
     cy.get('[data-testid="tag-picker"] input[placeholder="Szukaj tagu..."]').type('Pra')
     cy.get('[data-testid="tag-picker"] button[aria-pressed="true"]').should(($el) => {
-      expect($el[0].getBoundingClientRect().height).to.be.at.least(44)
+      const height = $el[0].getBoundingClientRect().height
+      expect(height).to.be.at.least(36)
+      expect(height).to.be.at.most(44)
     })
     cy.get('[data-testid="tag-picker"] button[aria-label="Zatwierdź tagi"]').click()
     cy.get('[data-testid="tag-picker"]').should('not.exist')
@@ -401,6 +403,11 @@ describe('03_Tasks E2E', () => {
     cy.get('[data-testid="tag-picker"] button[aria-pressed="true"]').should('contain', tagName)
     cy.get('[data-testid="tag-picker"] button[aria-label="Zatwierdź tagi"]').click()
     closeEditor()
+    cy.contains('button', title)
+      .should('have.attr', 'data-unavailable', 'true')
+      .find('span.block')
+      .should('not.have.class', 'line-through')
+      .and('have.class', 'text-muted')
     cy.contains('button', title).within(() => {
       cy.get('[data-testid="task-row-dates"]').should('be.visible')
       cy.get('[data-testid="task-row-dates"] [data-available-from="' + fromDate + '"]').should('contain', 'Od')
@@ -426,6 +433,71 @@ describe('03_Tasks E2E', () => {
       cy.get('[data-testid="task-row-tags"]').should('not.exist')
       cy.get('[data-testid="task-row-dates"]').should('not.exist')
     })
+    cy.contains('button', plainTitle).should('not.have.attr', 'data-unavailable')
+    waitSynced()
+  })
+
+  it('sorts tag picker by open task count with compact rows and color bar', () => {
+    const prefix = unique('Picker')
+    const tagAlfa = `${prefix} Alfa`
+    const tagZeta = `${prefix} Zeta`
+    const tagMid = `${prefix} Mid`
+    const first = unique('Picker pierwszy')
+    const second = unique('Picker drugi')
+    const third = unique('Picker trzeci')
+    const createTagInPicker = (name) => {
+      cy.get('[data-testid="tag-picker"] input[placeholder="Nowy tag"]').type(name)
+      cy.get('[data-testid="tag-picker"]').contains('button', 'Dodaj tag').click()
+      cy.get('[data-testid="tag-picker"]').contains('button', name).should('have.attr', 'aria-pressed', 'true')
+    }
+    login()
+    capture(first)
+    capture(second)
+    capture(third)
+    openTask(first)
+    openTagPicker()
+    createTagInPicker(tagAlfa)
+    cy.get('[data-testid="tag-picker"] button[aria-label="Zatwierdź tagi"]').click()
+    closeEditor()
+    openTask(second)
+    openTagPicker()
+    cy.get('[data-testid="tag-picker"]').contains('button', tagAlfa).click()
+    createTagInPicker(tagZeta)
+    cy.get('[data-testid="tag-picker"] button[aria-label="Zatwierdź tagi"]').click()
+    closeEditor()
+    openTask(third)
+    openTagPicker()
+    cy.get('[data-testid="tag-picker"]').contains('button', tagZeta).click()
+    createTagInPicker(tagMid)
+    cy.get('[data-testid="tag-picker"]').contains('button', tagMid).click()
+    cy.get('[data-testid="tag-picker"] button[aria-label="Zatwierdź tagi"]').click()
+    closeEditor()
+    openTask(first)
+    openField('status')
+    cy.get('select[aria-label="Status"]').select('done')
+    cy.get('[data-testid="completion-prompt"]').contains('button', 'Zakończ zadanie').click()
+    closeEditor()
+    openTask(third)
+    openTagPicker()
+    cy.get('[data-testid="tag-picker"] input[placeholder="Szukaj tagu..."]').type(prefix)
+    cy.get('[data-testid="tag-picker-row"]')
+      .should('have.length', 3)
+      .then(($rows) => {
+        const names = [...$rows].map((row) =>
+          row.querySelector('[data-testid="tag-picker-name"]').textContent.trim(),
+        )
+        const counts = [...$rows].map((row) =>
+          row.querySelector('[data-testid="tag-picker-count"]').textContent.trim(),
+        )
+        expect(names).to.deep.equal([tagZeta, tagAlfa, tagMid])
+        expect(counts).to.deep.equal(['2', '1', '0'])
+        expect($rows[0].querySelector('[data-testid="tag-picker-color"]')).not.to.equal(null)
+        const height = $rows[0].getBoundingClientRect().height
+        expect(height).to.be.at.least(36)
+        expect(height).to.be.at.most(44)
+      })
+    cy.get('[data-testid="tag-picker"] button[aria-label="Zamknij wybór tagów"]').click()
+    closeEditor()
     waitSynced()
   })
 

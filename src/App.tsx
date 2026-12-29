@@ -951,8 +951,7 @@ const App = () => {
     const done = task.status === 'done'
     const isEvent = (task.kind ?? 'task') === 'event'
     const high = task.priority === 'high'
-    const unavailable =
-      view === 'cadence' && Boolean(task.available_from) && localDateKey(task.available_from) > today
+    const unavailable = Boolean(task.available_from) && localDateKey(task.available_from) > today
     const taskTags = (task.tags ?? [])
       .map((tagId) => tagById.get(tagId))
       .filter((tag): tag is LocalTag => Boolean(tag && !tag.deleted_at))
@@ -966,6 +965,9 @@ const App = () => {
     const priorityLabel = high ? 'ważny priorytet' : 'standardowy priorytet'
     let indicatorTone = high ? 'text-accent' : 'text-muted'
     if (done) indicatorTone = high ? 'text-accent/60' : 'text-muted/60'
+    let titleTone = 'text-ink'
+    if (done) titleTone = 'text-muted line-through decoration-muted/70'
+    else if (unavailable) titleTone = 'text-muted'
     return (
       <li
         key={task.id}
@@ -995,9 +997,7 @@ const App = () => {
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="flex min-w-0 items-center gap-2">
               <span
-                className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${
-                  done ? 'text-muted line-through decoration-muted/70' : 'text-ink'
-                }`}
+                className={`block min-w-0 flex-1 truncate text-sm font-medium leading-snug md:text-[15px] ${titleTone}`}
               >
                 {task.title}
               </span>
