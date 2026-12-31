@@ -183,6 +183,8 @@ const editFields = (task: LocalTask) => ({
 const isStatus = (error: unknown, status: number) =>
   typeof error === 'object' && error !== null && 'status' in error && (error as { status?: number }).status === status
 
+const sameRecord = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right)
+
 const createWithId = async (
   collection: 'tasks' | 'tags' | 'task_relations' | 'comments',
   data: { id: string } & Record<string, unknown>,
@@ -298,8 +300,15 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
       filter: `workspace = "${workspaceId}"`,
       sort: 'created',
     })
+    const localEvents = await db.events.where('workspace').equals(workspaceId).toArray()
+    const latestEventCreated = localEvents.reduce(
+      (latest, event) => (event.created > latest ? event.created : latest),
+      '',
+    )
     const remoteEvents = await pb.collection('events').getFullList({
-      filter: `workspace = "${workspaceId}"`,
+      filter: latestEventCreated
+        ? `workspace = "${workspaceId}" && created >= "${latestEventCreated}"`
+        : `workspace = "${workspaceId}"`,
       sort: '-created',
     })
     const pendingIds = new Set((await db.outbox.toArray()).map((item) => item.entityId))
@@ -312,9 +321,14 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
       db.comments,
       db.events,
       async () => {
+        const localTasks = new Map(
+          (await db.tasks.where('workspace').equals(workspaceId).toArray()).map((task) => [task.id, task]),
+        )
         for (const record of remote) {
           if (pendingIds.has(record.id)) continue
-          await db.tasks.put(normalizeRemote(record))
+          const next = normalizeRemote(record)
+          if (sameRecord(localTasks.get(next.id), next)) continue
+          await db.tasks.put(next)
           pulled += 1
         }
 
@@ -324,9 +338,15 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
           .equals(workspaceId)
           .filter((tag) => !pendingIds.has(tag.id) && !remoteTagIds.has(tag.id))
           .delete()
+        const localTags = new Map(
+          (await db.tags.where('workspace').equals(workspaceId).toArray()).map((tag) => [tag.id, tag]),
+        )
         for (const record of remoteTags) {
           if (pendingIds.has(record.id)) continue
-          await db.tags.put(normalizeTag(record))
+          const next = normalizeTag(record)
+          if (sameRecord(localTags.get(next.id), next)) continue
+          await db.tags.put(next)
+          pulled += 1
         }
 
         const remoteRelationIds = new Set(remoteRelations.map((record) => record.id))
@@ -335,9 +355,18 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
           .equals(workspaceId)
           .filter((relation) => !pendingIds.has(relation.id) && !remoteRelationIds.has(relation.id))
           .delete()
+        const localRelations = new Map(
+          (await db.relations.where('workspace').equals(workspaceId).toArray()).map((relation) => [
+            relation.id,
+            relation,
+          ]),
+        )
         for (const record of remoteRelations) {
           if (pendingIds.has(record.id)) continue
-          await db.relations.put(normalizeRelation(record))
+          const next = normalizeRelation(record)
+          if (sameRecord(localRelations.get(next.id), next)) continue
+          await db.relations.put(next)
+          pulled += 1
         }
 
         const remoteCommentIds = new Set(remoteComments.map((record) => record.id))
@@ -346,13 +375,37 @@ const runSync = async (workspaceId: string): Promise<SyncResult> => {
           .equals(workspaceId)
           .filter((comment) => !pendingIds.has(comment.id) && !remoteCommentIds.has(comment.id))
           .delete()
+        const localComments = new Map(
+          (await db.comments.where('workspace').equals(workspaceId).toArray()).map((comment) => [
+            comment.id,
+            comment,
+          ]),
+        )
         for (const record of remoteComments) {
           if (pendingIds.has(record.id)) continue
-          await db.comments.put(normalizeComment(record))
+          const next = normalizeComment(record)
+          if (sameRecord(localComments.get(next.id), next)) continue
+          await db.comments.put(next)
+          pulled += 1
         }
 
-        await db.events.where('workspace').equals(workspaceId).delete()
-        await db.events.bulkPut(remoteEvents.map(normalizeEvent))
+        if (!latestEventCreated) {
+          const remoteEventIds = new Set(remoteEvents.map((record) => record.id))
+          const staleEventIds = localEvents
+            .filter((event) => !remoteEventIds.has(event.id))
+            .map((event) => event.id)
+          if (staleEventIds.length > 0) await db.events.bulkDelete(staleEventIds)
+        }
+        const localEventMap = new Map(
+          (await db.events.where('workspace').equals(workspaceId).toArray()).map((event) => [event.id, event]),
+        )
+        const changedEvents = remoteEvents
+          .map((record) => normalizeEvent(record))
+          .filter((event) => !sameRecord(localEventMap.get(event.id), event))
+        if (changedEvents.length > 0) {
+          await db.events.bulkPut(changedEvents)
+          pulled += changedEvents.length
+        }
       },
     )
     return { ok: true, pushed, pulled }

@@ -560,6 +560,17 @@ const App = () => {
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('focus', wake)
     }
+  }, [workspaceId, online])
+
+  useEffect(() => {
+    if (!workspaceId || !online || pending === 0) return
+    let cancelled = false
+    void syncNow(workspaceId).then((result) => {
+      if (!cancelled) setSyncMessage(result.ok ? '' : result.error)
+    })
+    return () => {
+      cancelled = true
+    }
   }, [workspaceId, online, pending])
 
   useEffect(() => {
