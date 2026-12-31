@@ -85,7 +85,7 @@ Every task SHALL have kind task or event, defaulting to task when omitted. Tasks
 - **THEN** the generated next task also has kind event, shifted starts_at and ends_at, and empty due_at and available_from
 
 ### Requirement: Manual Inbox and Today focus
-The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only through an explicit user edit. The Today flag SHALL be set only through an explicit user edit; due dates, availability dates and cadence creation SHALL never set or clear it. A task in Today MAY carry an optional today_time in HH:MM format, cleared when Today is unchecked; invalid times and times on tasks outside Today are refused or cleared by the server. Tasks SHALL have no planned day or planned time field other than planned_week and Today.
+The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only through an explicit user edit. The Today flag SHALL be set only through an explicit user edit; due dates, availability dates and cadence creation SHALL never set or clear it. Setting the Today flag on a task without planned_week SHALL set planned_week to the current local Monday week automatically when that week does not end before available_from; an existing planned_week SHALL be preserved. A task in Today MAY carry an optional today_time in HH:MM format, cleared when Today is unchecked; invalid times and times on tasks outside Today are refused or cleared by the server. Tasks SHALL have no planned day or planned time field other than planned_week and Today.
 
 #### Scenario: Task remains in Inbox until moved manually
 - **WHEN** a captured task has tags, a due date or a cadence assigned without changing its Inbox flag
@@ -99,16 +99,20 @@ The Inbox flag SHALL be set when a task is captured and SHALL leave Inbox only t
 - **WHEN** a task is in Today with today_time 18:00
 - **THEN** the list shows Today with 18:00, and unchecking Today clears today_time
 
+#### Scenario: Adding to Today plans the current week
+- **WHEN** a task without a planned week and with available_from no later than the current week end is added to Today
+- **THEN** planned_week is set to the current local Monday week automatically, while a task with an existing planned_week or a later available_from keeps its own week or empty week
+
 #### Scenario: Planning is week-only
 - **WHEN** a task is planned
 - **THEN** only planned_week is stored as a Monday date, with no specific planned day or planned time
 
 ### Requirement: Weekly planning field
-A task SHALL carry planned_week as an empty string or a Monday local date in YYYY-MM-DD format. Assigning a week whose Sunday precedes the local date of available_from SHALL be refused in the app and by the server. Moving a task back to backlog SHALL clear planned_week. Events SHALL never carry planned_week.
+A task SHALL carry planned_week as an empty string or a Monday local date in YYYY-MM-DD format. Assigning a week whose Sunday precedes the local date of available_from SHALL be refused in the app and by the server. Moving a task to Brak SHALL clear planned_week. Events SHALL never carry planned_week.
 
 #### Scenario: Assign and clear a week
 - **WHEN** a user assigns a task to a Monday week and later clears it
-- **THEN** planned_week stores that Monday date and clearing returns the task to backlog
+- **THEN** planned_week stores that Monday date and clearing returns the task to Brak
 
 #### Scenario: Week before Od is refused
 - **WHEN** a task has available_from on a date after the Sunday of the chosen planned_week

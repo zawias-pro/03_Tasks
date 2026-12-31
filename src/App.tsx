@@ -1,11 +1,9 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type DragEvent, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { LoginForm } from './auth/LoginForm.tsx'
 import { SettingsView } from './SettingsView.tsx'
-import { TagsView } from './TagsView.tsx'
 import { db } from './db.ts'
 import {
-  addDaysKey,
   formatLocalDate,
   formatLocalDateTime,
   formatOptionalLocalDateTime,
@@ -24,6 +22,7 @@ import { enablePush, hasPushSubscription, pushSupported } from './push.ts'
 import { syncNow } from './sync.ts'
 import { TaskEditor } from './tasks/TaskEditor.tsx'
 import TimelineCalendar from './tasks/TimelineCalendar.tsx'
+import { sidebarWeekKeys, taskWeekOccurrence, type WeekOccurrence } from './tasks/weeks.ts'
 import { createComment } from './tasks/comments.ts'
 import { createTask, restoreTask, softDeleteTask, updateTask } from './tasks/local.ts'
 import {
@@ -36,9 +35,9 @@ import {
   setTagColor,
   softDeleteTag,
 } from './tasks/relations.ts'
-import { tagTone } from './ui.ts'
+import { tagColorOptions, tagTone } from './ui.ts'
 
-type View = 'inbox' | 'today' | 'week' | 'cadence' | 'timeline' | 'all' | 'tags' | 'deleted' | 'search' | 'settings'
+type View = 'inbox' | 'today' | 'week' | 'cadence' | 'timeline' | 'all' | 'deleted' | 'search' | 'settings'
 type SortField = 'title' | 'created' | 'updated'
 type SortDirection = 'asc' | 'desc'
 type TimelineMode = 'list' | 'calendar'
@@ -184,18 +183,18 @@ const Icon = ({ name, className = 'size-4' }: { name: IconName; className?: stri
 const viewLabels: Record<View, string> = {
   inbox: 'Inbox',
   today: 'Today',
-  week: 'Plan tygodnia',
+  week: 'Tygodnie',
   cadence: 'Kadencje',
   timeline: 'Timeline',
   all: 'Wszystkie zadania',
-  tags: 'Tagi',
   deleted: 'Usunięte',
   search: 'Szukaj',
   settings: 'Ustawienia',
 }
 
-const headingFor = (tagName: string, view: View) => {
+const headingFor = (tagName: string, view: View, selectedWeek: string) => {
   if (tagName) return `Tag: ${tagName}`
+  if (view === 'week') return selectedWeek ? `Tydzień ${formatWeekRange(selectedWeek)}` : 'Tydzień: Brak'
   return viewLabels[view]
 }
 
@@ -206,7 +205,6 @@ const viewIcons: Record<View, IconName> = {
   cadence: 'cadence',
   timeline: 'terms',
   all: 'all',
-  tags: 'tags',
   deleted: 'deleted',
   search: 'search',
   settings: 'settings',
@@ -392,7 +390,14 @@ const App = () => {
   const [captureOpen, setCaptureOpen] = useState(false)
   const [highlightId, setHighlightId] = useState('')
   const [view, setView] = useState<View>('inbox')
-  const [weekCursor, setWeekCursor] = useState(() => weekStartKey(localDateKey(new Date())))
+  const [selectedWeek, setSelectedWeek] = useState('')
+  const [weeksExpanded, setWeeksExpanded] = useState(true)
+  const [tagsExpanded, setTagsExpanded] = useState(true)
+  const [tagEditingId, setTagEditingId] = useState('')
+  const [tagEditName, setTagEditName] = useState('')
+  const [tagBusyId, setTagBusyId] = useState('')
+  const [dragTarget, setDragTarget] = useState('')
+  const [draggingTaskId, setDraggingTaskId] = useState('')
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
   const [showEvents, setShowEvents] = useState(false)
@@ -513,6 +518,8 @@ const App = () => {
         event.preventDefault()
         setView('search')
         setSelectedTagId('')
+        setTagEditingId('')
+        setTagEditName('')
         setMenuOpen(false)
         setTagsOpen(false)
         setCaptureOpen(false)
@@ -591,15 +598,6 @@ const App = () => {
       cancelled = true
     }
   }, [workspaceId])
-
-  const handleAssignWeek = async (id: string, week: string) => {
-    setError('')
-    try {
-      await updateTask(id, { planned_week: week })
-    } catch (caught) {
-      notify(errorMessage(caught), { tone: 'error' })
-    }
-  }
 
   const notify = (message: string, options: { tone?: 'success' | 'error'; actionLabel?: string; onAction?: () => void } = {}) => {
     toastCounter.current += 1
@@ -690,7 +688,11 @@ const App = () => {
     setShowDone(false)
     setShowEvents(false)
     setTimelineMode('list')
-    setWeekCursor(weekStartKey(localDateKey(new Date())))
+    setSelectedWeek('')
+    setTagEditingId('')
+    setTagEditName('')
+    setDragTarget('')
+    setDraggingTaskId('')
     setMenuOpen(false)
     setTagsOpen(false)
     setTagSheetQuery('')
@@ -735,6 +737,8 @@ const App = () => {
       setCaptureOpen(false)
       setView('inbox')
       setSelectedTagId('')
+      setTagEditingId('')
+      setTagEditName('')
       setSearch('')
       setMenuOpen(false)
       setTagsOpen(false)
@@ -780,7 +784,11 @@ const App = () => {
     if (!confirmed) return
     try {
       await softDeleteTag(tag.id)
-      if (selectedTagId === tag.id) setSelectedTagId('')
+      if (selectedTagId === tag.id) {
+        setSelectedTagId('')
+        setTagEditingId('')
+        setTagEditName('')
+      }
       notify('Zarchiwizowano tag', {
         actionLabel: 'Cofnij',
         onAction: () => {
@@ -821,6 +829,9 @@ const App = () => {
   const orderedTags = tags
     .filter((tag) => !tag.deleted_at)
     .sort((left, right) => left.name.localeCompare(right.name, 'pl'))
+  const archivedTags = tags
+    .filter((tag) => Boolean(tag.deleted_at))
+    .sort((left, right) => left.name.localeCompare(right.name, 'pl'))
   const tagSheetSearch = tagSheetQuery.trim().toLocaleLowerCase('pl')
   const visibleSheetTags = orderedTags.filter(
     (tag) => !tagSheetSearch || tag.name.toLocaleLowerCase('pl').includes(tagSheetSearch),
@@ -834,15 +845,26 @@ const App = () => {
   const futureAvailable = (task: LocalTask) =>
     (task.kind ?? 'task') !== 'event' && Boolean(task.available_from) && localDateKey(task.available_from) > today
   const currentWeekKey = weekStartKey(today)
-  const weekTasks = tasks.filter(
-    (task) =>
-      !task.deleted_at &&
-      kindVisible(task) &&
-      !expiredDone(task) &&
-      (task.kind ?? 'task') !== 'event' &&
-      task.planned_week === weekCursor &&
-      !futureAvailable(task),
-  )
+  const weekKeys = sidebarWeekKeys(tasks, currentWeekKey)
+  if (view === 'week' && selectedWeek && !weekKeys.includes(selectedWeek)) {
+    weekKeys.push(selectedWeek)
+    weekKeys.sort()
+  }
+  const taskInWeek = (task: LocalTask, weekKey: string) => {
+    if (task.deleted_at) return false
+    if (!weekKey) {
+      return (
+        (task.kind ?? 'task') !== 'event' &&
+        !task.planned_week &&
+        !futureAvailable(task) &&
+        !expiredDone(task)
+      )
+    }
+    if (expiredDone(task)) return false
+    return taskWeekOccurrence(task, weekKey) !== null
+  }
+  const weekCounts = new Map(weekKeys.map((weekKey) => [weekKey, tasks.filter((task) => taskInWeek(task, weekKey)).length]))
+  const noWeekCount = tasks.filter((task) => taskInWeek(task, '')).length
   const tagCounts = new Map<string, number>()
   for (const task of tasks) {
     if (task.deleted_at) continue
@@ -891,6 +913,7 @@ const App = () => {
     }
     if (activeTagId && !(task.tags ?? []).includes(activeTagId)) return false
     if (view === 'deleted') return Boolean(task.deleted_at)
+    if (view === 'week') return taskInWeek(task, selectedWeek)
     if (task.deleted_at) return false
     if (!kindVisible(task)) return false
     if (view === 'all') {
@@ -898,13 +921,12 @@ const App = () => {
     } else if (expiredDone(task)) {
       return false
     }
-    if (futureAvailable(task) && (view === 'inbox' || view === 'today' || view === 'timeline' || view === 'week')) return false
+    if (futureAvailable(task) && (view === 'inbox' || view === 'today' || view === 'timeline')) return false
     if (view === 'inbox') return task.inbox
     if (view === 'today') return task.in_today
-    if (view === 'week') return (task.kind ?? 'task') !== 'event' && task.planned_week === weekCursor
     if (view === 'cadence') return (task.recurrence_kind ?? 'none') !== 'none'
     if (view === 'timeline') return Boolean(timelineAnchor(task))
-    if (view === 'settings' || view === 'tags') return false
+    if (view === 'settings') return false
     return true
   })
 
@@ -917,23 +939,6 @@ const App = () => {
     return sortDirection === 'asc' ? tied : -tied
   }
   const orderedTasks = [...visibleTasks].sort(compareTasks)
-  const backlogTasks = tasks
-    .filter(
-      (task) =>
-        !task.deleted_at &&
-        kindVisible(task) &&
-        (task.kind ?? 'task') !== 'event' &&
-        task.status !== 'done' &&
-        !task.planned_week &&
-        !futureAvailable(task),
-    )
-    .sort((left, right) => {
-      const due = (left.due_at || '9999').localeCompare(right.due_at || '9999')
-      if (due !== 0) return due
-      const priority = Number(right.priority === 'high') - Number(left.priority === 'high')
-      if (priority !== 0) return priority
-      return left.title.localeCompare(right.title, 'pl', { sensitivity: 'base' })
-    })
   const tomorrowDate = new Date(`${today}T00:00:00`)
   tomorrowDate.setDate(tomorrowDate.getDate() + 1)
   const tomorrow = localDateKey(tomorrowDate)
@@ -943,6 +948,7 @@ const App = () => {
   if (view === 'search') emptyListMessage = query ? 'Brak pasujących zadań.' : 'Wpisz frazę, aby wyszukać zadania.'
   else if (view === 'deleted') emptyListMessage = 'Brak usuniętych zadań.'
   else if (view === 'cadence') emptyListMessage = 'Brak zadań z kadencją.'
+  else if (view === 'week') emptyListMessage = selectedWeek ? 'Brak zadań w tym tygodniu.' : 'Brak zadań bez tygodnia.'
   if (showTimeline) {
     const sorted = [...visibleTasks].sort(
       (left, right) => timelineAnchor(left).localeCompare(timelineAnchor(right)) || left.title.localeCompare(right.title, 'pl'),
@@ -973,11 +979,9 @@ const App = () => {
   const allTabs: SidebarTab[] = [
     { id: 'inbox', label: viewLabels.inbox, count: inboxCount },
     { id: 'today', label: viewLabels.today, count: todayCount },
-    { id: 'week', label: viewLabels.week, count: weekTasks.length },
     { id: 'cadence', label: viewLabels.cadence, count: cadenceCount },
     { id: 'timeline', label: viewLabels.timeline, count: timelineCount },
     { id: 'all', label: viewLabels.all, count: allCount },
-    { id: 'tags', label: viewLabels.tags, count: orderedTags.length },
     { id: 'search', label: viewLabels.search, count: view === 'search' ? orderedTasks.length : 0 },
     { id: 'deleted', label: viewLabels.deleted, count: deletedCount },
   ]
@@ -987,16 +991,18 @@ const App = () => {
   const syncLabel = syncLabelFor(online, pending, syncMessage)
   const syncState = syncStateFor(online, pending, syncMessage)
   const syncNeedsAttention = syncState !== 'synced'
-  const heading = headingFor(selectedTag?.name ?? '', view)
-  const tagsActive = tagsOpen || Boolean(activeTagId) || view === 'tags'
+  const heading = headingFor(selectedTag?.name ?? '', view, selectedWeek)
+  const tagsActive = tagsOpen || Boolean(activeTagId)
   const menuActive = menuOpen || (!bottomViewIds.includes(view) && !activeTagId)
   const email = pb.authStore.record?.email ?? ''
   const showCaptureForm = view === 'inbox' && !activeTagId
-  const wideLayout = (view === 'timeline' && timelineMode === 'calendar') || view === 'week'
+  const wideLayout = view === 'timeline' && timelineMode === 'calendar'
 
   const navigate = (nextView: View) => {
     setView(nextView)
     setSelectedTagId('')
+    setTagEditingId('')
+    setTagEditName('')
     setMenuOpen(false)
     setTagsOpen(false)
     setCaptureOpen(false)
@@ -1006,11 +1012,132 @@ const App = () => {
   const selectTag = (tagId: string) => {
     setSelectedTagId((current) => (current === tagId ? '' : tagId))
     setView('all')
+    setTagEditingId('')
+    setTagEditName('')
     setMenuOpen(false)
     setTagsOpen(false)
     setCaptureOpen(false)
     setTagSheetQuery('')
     setSearch('')
+  }
+
+  const selectWeek = (weekKey: string) => {
+    setSelectedWeek(weekKey)
+    setView('week')
+    setSelectedTagId('')
+    setTagEditingId('')
+    setTagEditName('')
+    setMenuOpen(false)
+    setTagsOpen(false)
+    setCaptureOpen(false)
+    setSearch('')
+  }
+
+  const resolveDraggedTaskId = (event: DragEvent<HTMLElement>) =>
+    event.dataTransfer.getData('application/x-task-id') ||
+    event.dataTransfer.getData('text/plain') ||
+    draggingTaskId
+
+  const handleDragOver = (event: DragEvent<HTMLElement>, target: string) => {
+    const types = Array.from(event.dataTransfer.types ?? [])
+    if (!draggingTaskId && !types.includes('application/x-task-id')) return
+    const dragged = draggingTaskId ? tasks.find((task) => task.id === draggingTaskId) ?? null : null
+    if (dragged) {
+      if (dragged.deleted_at || dragged.status === 'done') {
+        setDragTarget('')
+        return
+      }
+      if (target.startsWith('week:')) {
+        if ((dragged.kind ?? 'task') === 'event') {
+          setDragTarget('')
+          return
+        }
+        const weekKey = target === 'week:none' ? '' : target.slice(5)
+        if ((dragged.planned_week || '') === weekKey) {
+          setDragTarget('')
+          return
+        }
+      } else if (target.startsWith('tag:')) {
+        const tagId = target.slice(4)
+        if ((dragged.tags ?? []).includes(tagId)) {
+          setDragTarget('')
+          return
+        }
+      }
+    }
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    let highlight = true
+    if (dragged && target.startsWith('week:')) {
+      const weekKey = target === 'week:none' ? '' : target.slice(5)
+      const available = dragged.available_from ? localDateKey(dragged.available_from) : ''
+      if (weekKey && available && weekEndKey(weekKey) < available) highlight = false
+    }
+    setDragTarget(highlight ? target : '')
+  }
+
+  const handleDragLeave = (event: DragEvent<HTMLElement>, target: string) => {
+    const next = event.relatedTarget as Node | null
+    if (next && event.currentTarget.contains(next)) return
+    setDragTarget((current) => (current === target ? '' : current))
+  }
+
+  const handleDropOnTag = async (event: DragEvent<HTMLElement>, tagId: string) => {
+    event.preventDefault()
+    const taskId = resolveDraggedTaskId(event)
+    setDragTarget('')
+    setDraggingTaskId('')
+    if (!taskId) return
+    const task = tasks.find((item) => item.id === taskId)
+    if (!task || task.deleted_at || task.status === 'done') return
+    if ((task.tags ?? []).includes(tagId)) return
+    setError('')
+    try {
+      await updateTask(taskId, { tags: [...(task.tags ?? []), tagId] })
+      notify('Dodano tag')
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+    }
+  }
+
+  const handleDropOnWeek = async (event: DragEvent<HTMLElement>, weekKey: string) => {
+    event.preventDefault()
+    const taskId = resolveDraggedTaskId(event)
+    setDragTarget('')
+    setDraggingTaskId('')
+    if (!taskId) return
+    const task = tasks.find((item) => item.id === taskId)
+    if (!task || task.deleted_at || task.status === 'done') return
+    if ((task.kind ?? 'task') === 'event') {
+      notify('Wydarzenie nie może być przypisane do tygodnia.', { tone: 'error' })
+      return
+    }
+    if ((task.planned_week || '') === weekKey) return
+    setError('')
+    try {
+      await updateTask(taskId, { planned_week: weekKey })
+      notify(weekKey ? 'Przypisano do tygodnia' : 'Usunięto z tygodnia')
+    } catch (caught) {
+      notify(errorMessage(caught), { tone: 'error' })
+    }
+  }
+
+  const startTagRename = (tag: LocalTag) => {
+    setTagEditingId(tag.id)
+    setTagEditName(tag.name)
+  }
+
+  const saveTagRename = async (tag: LocalTag) => {
+    if (tagBusyId === tag.id) return
+    const trimmed = tagEditName.trim()
+    if (trimmed === tag.name) {
+      setTagEditingId('')
+      return
+    }
+    setTagBusyId(tag.id)
+    const ok = await handleRenameTag(tag.id, trimmed)
+    setTagBusyId('')
+    if (ok) setTagEditingId('')
   }
 
   const closeEditor = () => {
@@ -1020,7 +1147,7 @@ const App = () => {
     navUnlockTimer.current = window.setTimeout(() => setNavLocked(false), 400)
   }
 
-  const renderTaskCard = (task: LocalTask, action?: ReactNode) => {
+  const renderTaskCard = (task: LocalTask, action?: ReactNode, weekOccurrence?: WeekOccurrence) => {
     const dueDate = task.due_at ? localDateKey(task.due_at) : ''
     const availableDate = task.available_from ? localDateKey(task.available_from) : ''
     const dueState = dueStateFor(dueDate, task.status, today)
@@ -1028,7 +1155,7 @@ const App = () => {
     const done = task.status === 'done'
     const isEvent = (task.kind ?? 'task') === 'event'
     const high = task.priority === 'high'
-    const unavailable = futureAvailable(task)
+    const unavailable = view !== 'week' && futureAvailable(task)
     const startsDate = isEvent && task.starts_at ? localDateKey(task.starts_at) : ''
     const startsTime = isEvent && task.starts_at ? optionalLocalTime(task.starts_at) : ''
     const endsDate = isEvent && task.ends_at ? localDateKey(task.ends_at) : ''
@@ -1112,6 +1239,17 @@ const App = () => {
         key={task.id}
         data-highlighted={highlighted ? 'true' : undefined}
         data-row-priority={task.priority}
+        draggable={!task.deleted_at && task.status !== 'done'}
+        onDragStart={(event) => {
+          event.dataTransfer.setData('application/x-task-id', task.id)
+          event.dataTransfer.setData('text/plain', task.id)
+          event.dataTransfer.effectAllowed = 'move'
+          setDraggingTaskId(task.id)
+        }}
+        onDragEnd={() => {
+          setDraggingTaskId('')
+          setDragTarget('')
+        }}
         className={`flex items-stretch transition ${rowSurface}`}
       >
         <button
@@ -1119,6 +1257,7 @@ const App = () => {
           data-status={task.status}
           data-highlighted={highlighted ? 'true' : undefined}
           data-unavailable={unavailable ? 'true' : undefined}
+          data-week-occurrence={weekOccurrence}
           onClick={() => setSelectedId(task.id)}
           className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left transition hover:text-accent md:px-4"
         >
@@ -1141,6 +1280,15 @@ const App = () => {
               >
                 {task.title}
               </span>
+              {weekOccurrence === 'auto' ? (
+                <span
+                  data-testid="week-auto-badge"
+                  title="Powiązanie z terminu, automatyczne"
+                  className="shrink-0 rounded-full border border-line bg-paper px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted"
+                >
+                  Automatycznie
+                </span>
+              ) : null}
               {task.in_today ? (
                 <span
                   data-today-badge
@@ -1181,6 +1329,30 @@ const App = () => {
     )
   }
 
+  const renderSidebarTab = (tab: SidebarTab) => {
+    const active = view === tab.id && !activeTagId
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        onClick={() => navigate(tab.id)}
+        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition ${
+          active ? 'bg-forest-hover text-white' : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
+        }`}
+      >
+        <Icon name={viewIcons[tab.id]} className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{tab.label}</span>
+        <span
+          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+            active ? 'bg-cream/15 text-cream' : 'bg-cream/5 text-sage'
+          }`}
+        >
+          {tab.count ?? 0}
+        </span>
+      </button>
+    )
+  }
+
   return (
     <div className="flex min-h-dvh text-ink">
       <aside className="sticky top-0 hidden h-dvh w-80 shrink-0 flex-col overflow-y-auto overscroll-contain bg-forest text-cream md:flex">
@@ -1197,59 +1369,166 @@ const App = () => {
         </div>
 
         <nav className="shrink-0 space-y-0.5 px-3" aria-label="Widoki">
-          {primaryTabs.map((tab) => {
-            const active = view === tab.id && !activeTagId
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => navigate(tab.id)}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition ${
-                  active ? 'bg-forest-hover text-white' : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
-                }`}
-              >
-                <Icon name={viewIcons[tab.id]} className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{tab.label}</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                    active ? 'bg-cream/15 text-cream' : 'bg-cream/5 text-sage'
-                  }`}
-                >
-                  {tab.count ?? 0}
-                </span>
-              </button>
-            )
-          })}
-        </nav>
+          {primaryTabs.filter((tab) => tab.id === 'inbox' || tab.id === 'today').map(renderSidebarTab)}
 
-        <div className="mt-4 flex min-h-48 flex-1 flex-col px-3">
-          <div className="flex items-center justify-between px-3 pb-2">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-sage">Filtry tagów</span>
-            <span className="text-[10px] text-sage/80">{orderedTags.length}</span>
-          </div>
-          <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1">
-            {orderedTags.map((tag) => {
-              const tone = tagTone(tag)
-              const active = activeTagId === tag.id
-              return (
+          <div data-testid="sidebar-weeks">
+            <button
+              type="button"
+              aria-expanded={weeksExpanded}
+              aria-controls="sidebar-weeks-list"
+              onClick={() => setWeeksExpanded((current) => !current)}
+              className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-sage transition hover:bg-forest-hover/60 hover:text-cream"
+            >
+              <Icon name="week" className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">Tygodnie</span>
+              <span className="text-[10px] text-sage/80" aria-hidden="true">
+                {weeksExpanded ? '▾' : '▸'}
+              </span>
+            </button>
+            {weeksExpanded ? (
+              <div id="sidebar-weeks-list" className="mt-0.5 space-y-0.5 pl-2">
+                {weekKeys.map((weekKey) => {
+                  const active = view === 'week' && selectedWeek === weekKey
+                  const target = `week:${weekKey}`
+                  const dropping = dragTarget === target
+                  return (
+                    <button
+                      key={weekKey}
+                      type="button"
+                      onClick={() => selectWeek(weekKey)}
+                      data-drop-week={weekKey}
+                      onDragOver={(event) => handleDragOver(event, target)}
+                      onDragLeave={(event) => handleDragLeave(event, target)}
+                      onDrop={(event) => {
+                        void handleDropOnWeek(event, weekKey)
+                      }}
+                      className={`flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[13px] transition ${
+                        active ? 'bg-forest-hover text-white' : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
+                      } ${dropping ? 'ring-2 ring-accent' : ''}`}
+                    >
+                      <span
+                        className="min-w-0 flex-1 truncate"
+                        title={formatWeekRange(weekKey)}
+                      >
+                        {formatWeekRange(weekKey)}
+                        {weekKey === currentWeekKey ? ' (ten tydzień)' : ''}
+                      </span>
+                      <span className="text-[10px] tabular-nums text-sage/80">{weekCounts.get(weekKey) ?? 0}</span>
+                    </button>
+                  )
+                })}
                 <button
-                  key={tag.id}
                   type="button"
-                  onClick={() => selectTag(tag.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition ${
-                    active ? 'bg-forest-hover text-white' : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
-                  }`}
+                  onClick={() => selectWeek('')}
+                  data-drop-week=""
+                  onDragOver={(event) => handleDragOver(event, 'week:none')}
+                  onDragLeave={(event) => handleDragLeave(event, 'week:none')}
+                  onDrop={(event) => {
+                    void handleDropOnWeek(event, '')
+                  }}
+                  className={`flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[13px] transition ${
+                    view === 'week' && selectedWeek === ''
+                      ? 'bg-forest-hover text-white'
+                      : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
+                  } ${dragTarget === 'week:none' ? 'ring-2 ring-accent' : ''}`}
                 >
-                  <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
-                  <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                  <span className="text-[10px] tabular-nums text-sage/80">{tagCounts.get(tag.id) ?? 0}</span>
+                  <span className="min-w-0 flex-1 truncate">Brak</span>
+                  <span className="text-[10px] tabular-nums text-sage/80">{noWeekCount}</span>
                 </button>
-              )
-            })}
-            {orderedTags.length === 0 ? (
-              <p className="px-3 py-2 text-xs leading-relaxed text-sage/80">Brak tagów. Dodasz je w edytorze zadania.</p>
+              </div>
             ) : null}
           </div>
+
+          {primaryTabs
+            .filter((tab) => tab.id !== 'inbox' && tab.id !== 'today')
+            .map(renderSidebarTab)}
+        </nav>
+
+        <div
+          className={`mt-4 flex flex-col px-3 ${tagsExpanded ? 'min-h-48 flex-1' : ''}`}
+          data-testid="sidebar-tags"
+        >
+          <button
+            type="button"
+            aria-expanded={tagsExpanded}
+            aria-controls="sidebar-tags-list"
+            onClick={() => setTagsExpanded((current) => !current)}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-sage transition hover:bg-forest-hover/60 hover:text-cream"
+          >
+            <Icon name="tags" className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">Tagi</span>
+            <span className="text-[10px] tabular-nums text-sage/80">{orderedTags.length}</span>
+            <span className="text-[10px] text-sage/80" aria-hidden="true">
+              {tagsExpanded ? '▾' : '▸'}
+            </span>
+          </button>
+          {tagsExpanded ? (
+            <div
+              id="sidebar-tags-list"
+              className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain pr-1"
+            >
+              {orderedTags.map((tag) => {
+                const tone = tagTone(tag)
+                const active = activeTagId === tag.id
+                const target = `tag:${tag.id}`
+                const dropping = dragTarget === target
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => selectTag(tag.id)}
+                    data-drop-tag={tag.id}
+                    data-drop-tag-name={tag.name}
+                    onDragOver={(event) => handleDragOver(event, target)}
+                    onDragLeave={(event) => handleDragLeave(event, target)}
+                    onDrop={(event) => {
+                      void handleDropOnTag(event, tag.id)
+                    }}
+                    className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 text-left text-sm transition ${
+                      active ? 'bg-forest-hover text-white' : 'text-sage hover:bg-forest-hover/60 hover:text-cream'
+                    } ${dropping ? 'ring-2 ring-accent' : ''}`}
+                  >
+                    <span className={`size-2 shrink-0 rounded-full ${tone.dot}`} />
+                    <span className="min-w-0 flex-1 truncate">{tag.name}</span>
+                    <span className="text-[10px] tabular-nums text-sage/80">{tagCounts.get(tag.id) ?? 0}</span>
+                  </button>
+                )
+              })}
+              {orderedTags.length === 0 ? (
+                <p className="px-3 py-2 text-xs leading-relaxed text-sage/80">Brak tagów. Dodasz je w edytorze zadania.</p>
+              ) : null}
+              {archivedTags.length > 0 ? (
+                <div className="mt-2 space-y-0.5 border-t border-white/10 pt-2">
+                  <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-sage/80">
+                    Zarchiwizowane
+                  </p>
+                  {archivedTags.map((tag) => (
+                    <div
+                      key={tag.id}
+                      data-testid="archived-tag-row"
+                      className="flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs text-sage"
+                    >
+                      <span className="min-w-0 flex-1 truncate" title={`#${tag.name}`}>
+                        #{tag.name}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Przywróć tag ${tag.name}`}
+                        disabled={tagBusyId === tag.id}
+                        onClick={() => {
+                          setTagBusyId(tag.id)
+                          void handleRestoreTag(tag.id).finally(() => setTagBusyId(''))
+                        }}
+                        className="shrink-0 rounded-lg border border-white/15 px-2 py-0.5 text-[11px] font-medium text-sage transition hover:bg-forest-hover hover:text-cream disabled:opacity-50"
+                      >
+                        Przywróć
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="shrink-0 border-t border-white/10 px-3 py-2">
@@ -1317,7 +1596,7 @@ const App = () => {
             <div className="flex min-w-0 flex-1 items-center gap-2 md:hidden">
               <div className="min-w-0">
                 <h1 className="truncate text-base font-semibold tracking-tight text-ink">{heading}</h1>
-                {view !== 'settings' && view !== 'tags' ? (
+                {view !== 'settings' ? (
                   <p className="text-[10px] text-muted">
                     {visibleTasks.length} {pluralTasks(visibleTasks.length)}
                   </p>
@@ -1358,7 +1637,7 @@ const App = () => {
           <div className="hidden items-end justify-between gap-4 md:flex">
             <div>
               <h1 className="text-2xl font-semibold tracking-tight text-ink">{heading}</h1>
-              {view !== 'settings' && view !== 'tags' ? (
+              {view !== 'settings' ? (
                 <p className="mt-1 text-sm text-muted">
                   {visibleTasks.length} {pluralTasks(visibleTasks.length)}
                 </p>
@@ -1367,17 +1646,7 @@ const App = () => {
           </div>
 
           {view === 'settings' ? <SettingsView /> : null}
-          {view === 'tags' ? (
-            <TagsView
-              tags={tags}
-              tasks={tasks}
-              onArchive={handleArchiveTag}
-              onRestore={(tag) => handleRestoreTag(tag.id)}
-              onRename={handleRenameTag}
-              onColor={handleTagColor}
-            />
-          ) : null}
-          {view !== 'settings' && view !== 'tags' ? (
+          {view !== 'settings' ? (
             <>
               {showCaptureForm ? (
                 <form
@@ -1464,15 +1733,107 @@ const App = () => {
               ) : null}
 
               {selectedTag && view !== 'search' ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
+                <div
+                  data-testid="tag-toolbar"
+                  className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-panel px-3 py-2.5 text-xs text-muted"
+                >
                   <button
                     type="button"
-                    onClick={() => setSelectedTagId('')}
+                    onClick={() => {
+                      setSelectedTagId('')
+                      setTagEditingId('')
+                      setTagEditName('')
+                    }}
+                    aria-label={`Usuń filtr tagu ${selectedTag.name}`}
                     className="inline-flex items-center gap-1.5 rounded-full border border-accent/20 bg-accent-soft px-3 py-1.5 font-medium text-accent"
                   >
                     <span className={`size-1.5 rounded-full ${tagTone(selectedTag).dot}`} />
                     {selectedTag.name}
                     <Icon name="close" className="size-3" />
+                  </button>
+                  <span className="hidden md:inline">
+                    Aktywne zadania: {tasks.filter((task) => !task.deleted_at && (task.tags ?? []).includes(selectedTag.id)).length},
+                    usunięte: {tasks.filter((task) => Boolean(task.deleted_at) && (task.tags ?? []).includes(selectedTag.id)).length}
+                  </span>
+                  {tagEditingId === selectedTag.id ? (
+                    <div className="hidden items-center gap-1.5 md:flex">
+                      <input
+                        value={tagEditName}
+                        onChange={(event) => setTagEditName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault()
+                            void saveTagRename(selectedTag)
+                          }
+                          if (event.key === 'Escape') {
+                            setTagEditingId('')
+                            setTagEditName('')
+                          }
+                        }}
+                        aria-label={`Nowa nazwa tagu ${selectedTag.name}`}
+                        autoFocus
+                        className="min-w-0 rounded-xl border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-accent"
+                      />
+                      <button
+                        type="button"
+                        disabled={tagBusyId === selectedTag.id}
+                        onClick={() => {
+                          void saveTagRename(selectedTag)
+                        }}
+                        className="rounded-xl border border-line bg-paper px-3 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink disabled:opacity-50"
+                      >
+                        Zapisz
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTagEditingId('')
+                          setTagEditName('')
+                        }}
+                        className="rounded-xl border border-line bg-paper px-3 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink"
+                      >
+                        Anuluj
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Zmień nazwę tagu ${selectedTag.name}`}
+                      onClick={() => startTagRename(selectedTag)}
+                      className="hidden rounded-xl border border-line bg-paper px-3 py-1.5 text-xs font-medium text-muted transition hover:border-ink/20 hover:text-ink md:inline-flex"
+                    >
+                      Zmień nazwę
+                    </button>
+                  )}
+                  <label className="hidden items-center gap-1.5 md:inline-flex">
+                    <span className={`size-2.5 shrink-0 rounded-full ${tagTone(selectedTag).dot}`} aria-hidden="true" />
+                    <select
+                      value={selectedTag.color || ''}
+                      onChange={(event) => {
+                        void handleTagColor(selectedTag.id, event.target.value)
+                      }}
+                      aria-label={`Kolor tagu ${selectedTag.name}`}
+                      className="min-w-0 max-w-full rounded-xl border border-line bg-panel px-2 py-1.5 text-xs font-medium text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/15"
+                    >
+                      <option value="">Automatyczny</option>
+                      {tagColorOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    aria-label={`Archiwizuj tag ${selectedTag.name}`}
+                    disabled={tagBusyId === selectedTag.id}
+                    onClick={() => {
+                      setTagBusyId(selectedTag.id)
+                      void handleArchiveTag(selectedTag).finally(() => setTagBusyId(''))
+                    }}
+                    className="hidden rounded-xl border border-danger/20 bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger transition hover:border-danger/40 disabled:opacity-50 md:inline-flex"
+                  >
+                    Archiwizuj
                   </button>
                 </div>
               ) : null}
@@ -1543,7 +1904,7 @@ const App = () => {
                 </div>
               ) : null}
 
-              {!(showTimeline && timelineMode === 'calendar') && view !== 'week' ? (
+              {!(showTimeline && timelineMode === 'calendar') ? (
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="sort-controls">
                   <label className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-2.5 py-1.5 font-medium text-ink">
                     <span>Sortuj</span>
@@ -1601,110 +1962,15 @@ const App = () => {
                 </p>
               ) : null}
 
-              {view === 'week' ? (
-                <section className="mt-3" data-testid="week-planner">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h2 data-testid="week-label" className="text-base font-semibold tracking-tight text-ink">
-                        {formatWeekRange(weekCursor)}
-                      </h2>
-                      {weekCursor === currentWeekKey ? <p className="text-xs text-muted">Ten tydzień</p> : null}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        aria-label="Poprzedni tydzień"
-                        onClick={() => setWeekCursor((current) => addDaysKey(current, -7))}
-                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-xl border border-line bg-panel px-2.5 text-xs font-medium text-ink transition hover:border-accent/40"
-                      >
-                        ‹
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setWeekCursor(currentWeekKey)}
-                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-xl border border-line bg-panel px-2.5 text-xs font-medium text-ink transition hover:border-accent/40"
-                      >
-                        Ten tydzień
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Następny tydzień"
-                        onClick={() => setWeekCursor((current) => addDaysKey(current, 7))}
-                        className="inline-flex h-8 min-w-8 items-center justify-center rounded-xl border border-line bg-panel px-2.5 text-xs font-medium text-ink transition hover:border-accent/40"
-                      >
-                        ›
-                      </button>
-                    </div>
-                  </div>
-                  <div className="mt-3 grid grid-cols-1 gap-4 2xl:grid-cols-2">
-                    <section data-testid="week-backlog" className="min-w-0">
-                      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">Backlog</h3>
-                        <span className="text-[11px] tabular-nums text-muted">{backlogTasks.length}</span>
-                      </div>
-                      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-                        {backlogTasks.map((task) => {
-                          const availableDate = task.available_from ? localDateKey(task.available_from) : ''
-                          const canAssign = !availableDate || weekEndKey(weekCursor) >= availableDate
-                          return renderTaskCard(
-                            task,
-                            <button
-                              type="button"
-                              data-testid="plan-backlog-action"
-                              aria-label={`Zaplanuj na wybrany tydzień: ${task.title}`}
-                              disabled={!canAssign}
-                              title={canAssign ? 'Zaplanuj na ten tydzień' : 'Tydzień kończy się przed datą Od'}
-                              onClick={() => {
-                                void handleAssignWeek(task.id, weekCursor)
-                              }}
-                              className="shrink-0 self-stretch border-l border-line px-3 text-xs font-medium text-accent transition hover:bg-accent-soft disabled:cursor-not-allowed disabled:text-muted/50 disabled:hover:bg-transparent"
-                            >
-                              Zaplanuj
-                            </button>,
-                          )
-                        })}
-                        {backlogTasks.length === 0 ? (
-                          <li className="px-4 py-8 text-center text-sm text-muted">Brak zadań w backlogu.</li>
-                        ) : null}
-                      </ul>
-                    </section>
-                    <section data-testid="week-planned" className="min-w-0">
-                      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-                        <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
-                          Zaplanowane w tygodniu
-                        </h3>
-                        <span className="text-[11px] tabular-nums text-muted">{orderedTasks.length}</span>
-                      </div>
-                      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
-                        {orderedTasks.map((task) =>
-                          renderTaskCard(
-                            task,
-                            <button
-                              type="button"
-                              data-testid="plan-week-remove"
-                              aria-label={`Usuń z tygodnia: ${task.title}`}
-                              title="Usuń z tygodnia"
-                              onClick={() => {
-                                void handleAssignWeek(task.id, '')
-                              }}
-                              className="shrink-0 self-stretch border-l border-line px-3 text-xs font-medium text-muted transition hover:bg-paper hover:text-ink"
-                            >
-                              Usuń
-                            </button>,
-                          ),
-                        )}
-                        {orderedTasks.length === 0 ? (
-                          <li className="px-4 py-8 text-center text-sm text-muted">Brak zadań w tym tygodniu.</li>
-                        ) : null}
-                      </ul>
-                    </section>
-                  </div>
-                </section>
-              ) : null}
-
-              {!showTimeline && view !== 'week' ? (
+              {!showTimeline ? (
                 <ul className="mt-3 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel md:mt-4">
-                  {orderedTasks.map((task) => renderTaskCard(task))}
+                  {orderedTasks.map((task) =>
+                    renderTaskCard(
+                      task,
+                      undefined,
+                      view === 'week' && selectedWeek ? taskWeekOccurrence(task, selectedWeek) ?? undefined : undefined,
+                    ),
+                  )}
                   {orderedTasks.length === 0 ? (
                     <li className="px-4 py-8 text-center text-sm text-muted md:py-10">{emptyListMessage}</li>
                   ) : null}
@@ -1857,16 +2123,6 @@ const App = () => {
                 </p>
               ) : null}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setTagsOpen(false)
-                navigate('tags')
-              }}
-              className="mt-3 min-h-11 w-full shrink-0 rounded-xl border border-line bg-paper px-3 py-2 text-sm font-medium text-ink transition hover:border-accent/40"
-            >
-              Zarządzaj tagami
-            </button>
           </div>
         </div>
       ) : null}

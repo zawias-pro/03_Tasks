@@ -1,5 +1,5 @@
 import { db } from '../db.ts'
-import { isMondayKey, localDateKey, weekEndKey } from '../lib/dates.ts'
+import { isMondayKey, localDateKey, weekEndKey, weekStartKey } from '../lib/dates.ts'
 import { createId } from '../lib/id.ts'
 import type { LocalTask } from '../model.ts'
 import { enqueue } from '../outbox.ts'
@@ -78,6 +78,17 @@ const updateTask = async (id: string, changes: Partial<LocalTask>) => {
     if (changes.status !== undefined) {
       if (changes.status === 'done' && current.status !== 'done') nextChanges.completed_at = stamp
       else if (changes.status !== 'done') nextChanges.completed_at = ''
+    }
+    if (
+      changes.in_today === true &&
+      !current.in_today &&
+      (changes.kind ?? current.kind ?? 'task') !== 'event' &&
+      !current.planned_week &&
+      !changes.planned_week
+    ) {
+      const week = weekStartKey(localDateKey(new Date()))
+      const available = localDateKey(changes.available_from ?? current.available_from)
+      if (!available || weekEndKey(week) >= available) nextChanges.planned_week = week
     }
     if (changes.reminder_at !== undefined) {
       if (changes.reminder_at !== current.reminder_at) {

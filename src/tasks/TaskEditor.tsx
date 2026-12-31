@@ -1271,10 +1271,20 @@ const TaskEditor = ({
                             checked={draft.inToday}
                             onChange={(event) => {
                               const checked = event.target.checked
-                              updateDraft((current) => ({
-                                ...current,
+                              const current = draftRef.current
+                              const nowWeek = weekStartKey(localDateKey(new Date()))
+                              const available = current.availableFrom
+                              const canAutoWeek = !current.plannedWeek && (!available || weekEndKey(nowWeek) >= available)
+                              if (checked && !current.plannedWeek && available && weekEndKey(nowWeek) < available) {
+                                setPlanningNotice('Nie można zaplanować tygodnia kończącego się przed datą Od.')
+                              } else {
+                                setPlanningNotice('')
+                              }
+                              updateDraft((latest) => ({
+                                ...latest,
                                 inToday: checked,
-                                todayTime: checked ? current.todayTime : '',
+                                todayTime: checked ? latest.todayTime : '',
+                                plannedWeek: checked && canAutoWeek ? nowWeek : latest.plannedWeek,
                               }))
                             }}
                             className="size-5 accent-[#c96f2e]"

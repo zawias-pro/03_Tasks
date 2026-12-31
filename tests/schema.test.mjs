@@ -50,6 +50,12 @@ const warsawLocalToIso = (dateKey, time) => {
   }
   return new Date(guess).toISOString()
 }
+const warsawWeekStart = (dateKey) => {
+  const [year, month, day] = dateKey.split('-').map(Number)
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay()
+  const offset = (weekday + 6) % 7
+  return addDaysKey(dateKey, -offset)
+}
 
 test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'tasks-pb-'))
@@ -429,6 +435,64 @@ test('PocketBase schema, audit hooks and soft delete', { skip: !binary }, async 
     )
     assert.equal(clearedTodayTime.status, 200, JSON.stringify(clearedTodayTime.body))
     assert.equal(clearedTodayTime.body.today_time, '')
+    const currentWeek = warsawWeekStart(warsawDateKey(new Date().toISOString()))
+    const todayAutoWeek = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Today bez tygodnia', in_today: true }),
+      },
+      token,
+    )
+    assert.equal(todayAutoWeek.status, 200, JSON.stringify(todayAutoWeek.body))
+    assert.equal(todayAutoWeek.body.planned_week, currentWeek)
+    const todayKeepsWeek = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Today z tygodniem',
+          in_today: true,
+          planned_week: '2027-03-15',
+        }),
+      },
+      token,
+    )
+    assert.equal(todayKeepsWeek.status, 200, JSON.stringify(todayKeepsWeek.body))
+    assert.equal(todayKeepsWeek.body.planned_week, '2027-03-15')
+    const plainForToday = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({ workspace: workspace.id, title: 'Przejście do Today' }),
+      },
+      token,
+    )
+    assert.equal(plainForToday.status, 200, JSON.stringify(plainForToday.body))
+    assert.equal(plainForToday.body.planned_week, '')
+    const patchToday = await api(
+      `/api/collections/tasks/records/${plainForToday.body.id}`,
+      { method: 'PATCH', body: JSON.stringify({ in_today: true }) },
+      token,
+    )
+    assert.equal(patchToday.status, 200, JSON.stringify(patchToday.body))
+    assert.equal(patchToday.body.planned_week, currentWeek)
+    const futureOdToday = await api(
+      '/api/collections/tasks/records',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          workspace: workspace.id,
+          title: 'Today przed Od',
+          in_today: true,
+          available_from: warsawLocalToIso(addDaysKey(currentWeek, 14), '00:00'),
+        }),
+      },
+      token,
+    )
+    assert.equal(futureOdToday.status, 200, JSON.stringify(futureOdToday.body))
+    assert.equal(futureOdToday.body.planned_week, '')
 
     const otherWorkspace = await api(
       '/api/collections/workspaces/records',

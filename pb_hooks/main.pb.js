@@ -33,7 +33,13 @@ const taskIsMonday = (key) => {
   const parts = key.split("-").map(Number);
   return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay() === 1;
 };
-const taskNormalizeTemporal = (record) => {
+const taskWarsawTodayKey = () => taskWarsawDateKey(new Date().toISOString());
+const taskWeekStartKey = (key) => {
+  const parts = key.split("-").map(Number);
+  const offset = (new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay() + 6) % 7;
+  return taskAddDaysKey(key, -offset);
+};
+const taskNormalizeTemporal = (record, applyTodayWeek) => {
   const kind = record.getString("kind") || "task";
   if (!record.getString("kind")) record.set("kind", kind);
   if (kind === "event") {
@@ -57,6 +63,13 @@ const taskNormalizeTemporal = (record) => {
   }
   record.set("starts_at", "");
   record.set("ends_at", "");
+  if (applyTodayWeek && record.getBool("in_today") && !(record.getString("planned_week") || "").trim()) {
+    const weekKey = taskWeekStartKey(taskWarsawTodayKey());
+    const availableDate = taskWarsawDateKey(record.getString("available_from"));
+    if (!availableDate || taskAddDaysKey(weekKey, 6) >= availableDate) {
+      record.set("planned_week", weekKey);
+    }
+  }
   const plannedWeek = (record.getString("planned_week") || "").trim();
   if (plannedWeek) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(plannedWeek) || !taskIsMonday(plannedWeek)) {
@@ -95,7 +108,7 @@ const taskNormalizeTemporal = (record) => {
     if (!("in_today" in body)) record.set("in_today", false);
     if (!body.priority) record.set("priority", "normal");
     if (!body.kind) record.set("kind", "task");
-    taskNormalizeTemporal(record);
+    taskNormalizeTemporal(record, true);
     if (!body.recurrence_kind) record.set("recurrence_kind", "none");
     if (!record.getString("reminder_at")) record.set("reminder_repeat_minutes", 0);
     else if (record.getInt("reminder_repeat_minutes") <= 0) record.set("reminder_repeat_minutes", 30);
@@ -329,7 +342,13 @@ const taskIsMonday = (key) => {
   const parts = key.split("-").map(Number);
   return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay() === 1;
 };
-const taskNormalizeTemporal = (record) => {
+const taskWarsawTodayKey = () => taskWarsawDateKey(new Date().toISOString());
+const taskWeekStartKey = (key) => {
+  const parts = key.split("-").map(Number);
+  const offset = (new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay() + 6) % 7;
+  return taskAddDaysKey(key, -offset);
+};
+const taskNormalizeTemporal = (record, applyTodayWeek) => {
   const kind = record.getString("kind") || "task";
   if (!record.getString("kind")) record.set("kind", kind);
   if (kind === "event") {
@@ -353,6 +372,13 @@ const taskNormalizeTemporal = (record) => {
   }
   record.set("starts_at", "");
   record.set("ends_at", "");
+  if (applyTodayWeek && record.getBool("in_today") && !(record.getString("planned_week") || "").trim()) {
+    const weekKey = taskWeekStartKey(taskWarsawTodayKey());
+    const availableDate = taskWarsawDateKey(record.getString("available_from"));
+    if (!availableDate || taskAddDaysKey(weekKey, 6) >= availableDate) {
+      record.set("planned_week", weekKey);
+    }
+  }
   const plannedWeek = (record.getString("planned_week") || "").trim();
   if (plannedWeek) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(plannedWeek) || !taskIsMonday(plannedWeek)) {
@@ -399,7 +425,7 @@ const taskNormalizeTemporal = (record) => {
       record.set("reminder_snoozed_until", "");
     }
     if (!record.getString("kind")) record.set("kind", "task");
-    taskNormalizeTemporal(record);
+    taskNormalizeTemporal(record, record.getBool("in_today") && !original.getBool("in_today"));
     const wasDone = original.getString("status") === "done";
     const isDone = record.getString("status") === "done";
     if (!wasDone && isDone && !record.getString("completed_at")) {
